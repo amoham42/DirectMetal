@@ -221,19 +221,40 @@ struct StorefrontCard: View {
                         connectionBadge
                     }
                     Spacer(minLength: 0)
+                    if isConnected && !isWorking {
+                        Button {
+                            vm.scanLibrary()
+                        } label: {
+                            if vm.isScanning {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(Rectangle())
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(DMColor.inkMuted)
+                        .disabled(vm.isScanning)
+                        .help("Sync newly installed \(kind.displayName) games")
+                        .accessibilityLabel("Sync \(kind.displayName) games")
+                    }
                 }
                 Text(kind.hubTagline)
                     .font(.system(size: 12.5))
                     .foregroundStyle(DMColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: compact ? nil : 32, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: compact ? nil : 34, alignment: .topLeading)
                     .help(kind.tagline)
+                Spacer(minLength: 0)
                 if isWorking {
                     progress
                 } else {
                     actions
                 }
             }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
         .dmHoverLift(cornerRadius: DMRadius.lg)
         .accessibilityElement(children: .contain)
@@ -285,28 +306,14 @@ struct StorefrontCard: View {
             HStack(spacing: DMSpacing.sm) {
                 if status?.canOpenClient == true {
                     Button("Open \(kind.shortName)") { vm.openStorefront(kind) }
-                        .buttonStyle(DMSecondaryButtonStyle())
+                        .buttonStyle(DMPrimaryButtonStyle())
                         .disabled(otherTaskRunning || vm.runtimePaths == nil)
                         .help("Open \(kind.displayName) to sign in, buy or install games")
                 }
-                Button("View Games") { vm.selectStorefrontFilter(kind) }
+                Button("Games") { vm.selectStorefrontFilter(kind) }
                     .buttonStyle(DMSecondaryButtonStyle())
                     .help("Show your \(kind.displayName) games in the library")
                 Spacer(minLength: 0)
-                Button {
-                    vm.scanLibrary()
-                } label: {
-                    if vm.isScanning {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Label("Sync", systemImage: "arrow.clockwise")
-                    }
-                }
-                .buttonStyle(.borderless)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(DMColor.inkMuted)
-                .disabled(vm.isScanning)
-                .help("Sync newly installed \(kind.displayName) games")
             }
         } else {
             HStack(spacing: DMSpacing.sm) {
