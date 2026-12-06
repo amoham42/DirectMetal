@@ -375,6 +375,33 @@ func runLibraryCLI(args: [String]) -> Int32 {
         }
         return 0
 
+    case "verify", "drift":
+        let doFix = rest.contains("--fix") || rest.contains("--refresh")
+        let asJSON = rest.contains("--json")
+        let asMarkdown = rest.contains("--markdown") || rest.contains("--md")
+
+        var entries = mgr.load()
+        let report = ExecutableDriftDetector.audit(library: entries)
+        var refreshedCount = 0
+        if doFix && report.updatedCount > 0 {
+            refreshedCount = ExecutableDriftDetector.applyRefresh(to: &entries, report: report)
+            if refreshedCount > 0 {
+                mgr.save(entries)
+            }
+        }
+        if asJSON {
+            printLibraryJSON(report)
+        } else if asMarkdown {
+            print(ExecutableDriftDetector.formatMarkdown(report))
+        } else {
+            print(ExecutableDriftDetector.formatText(report))
+            if doFix {
+                print("Refreshed PE metadata for \(refreshedCount) updated game\(refreshedCount == 1 ? "" : "s").")
+            }
+        }
+        let unresolvedIssues = report.missingCount + report.unreadableCount + (doFix ? 0 : report.updatedCount)
+        return unresolvedIssues > 0 ? 2 : 0
+
     case "explain", "plan":
         let asJSON = rest.contains("--json")
         let asMarkdown = rest.contains("--markdown")

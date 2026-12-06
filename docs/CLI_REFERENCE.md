@@ -36,6 +36,7 @@ DM="/Applications/DirectMetal-Lite.app/Contents/MacOS/DirectMetal"
 | `DirectMetal library diff <id\|title> [--json]` | Compare a game's current settings against its matched community profile (or DirectMetal defaults). |
 | `DirectMetal library reset-settings <id\|title> [--json]` | Restore a game's launch settings back to its community preset or defaults while keeping playtime, favorites, and prefix intact. |
 | `DirectMetal library sync-profiles [--dry-run] [--overwrite] [--json\|--markdown]` | Batch-apply newly matched community profiles across your library while protecting customized games (unless `--overwrite` is passed). |
+| `DirectMetal library verify [--fix] [--json\|--markdown]` | Audit every saved library executable for game patches (PE `buildHash`/API drift), missing paths, or corrupted files; `--fix` refreshes updated PE metadata while preserving user settings & playtime. |
 | `DirectMetal library artwork <id\|title> [--style banner\|icon]` | Inspect resolved storefront artwork or embedded PE `.exe` icon provenance and dimensions. |
 | `DirectMetal library play <id\|title> [--warm-server]` | Launch a library title using its saved settings (`--warm-server` uses the persistent `wineserver` pool for `70–100 ms` repeat launches). |
 | `DirectMetal library explain <id\|title> [--json\|--markdown]` | Dry-run inspect a game's resolved engine, graphics translator, MetalFX upscaling, FPS cap env, prefix, shader cache, sandbox, and sanitized custom env without launching it. |

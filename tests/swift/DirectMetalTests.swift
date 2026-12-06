@@ -416,6 +416,9 @@ struct DirectMetalTests {
             ("PrefixCloneManager: atomic APFS clonefile duplication, CoW isolation, dry-run & default guard", {
                 try testPrefixCloneManager(tempRoot: tempRoot)
             }),
+            ("ExecutableDriftDetector: PE update drift, missing/corrupt detection, refresh & home redaction", {
+                try testExecutableDriftDetector(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3266,5 +3269,72 @@ struct DirectMetalTests {
 
         let text = PrefixCloneManager.formatText(cloned, home: tempRoot.path)
         try expect(text.contains("SkyrimTest") && !text.contains(tempRoot.path), "formatText should redact home")
+    }
+
+    private static func testExecutableDriftDetector(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let dir = tempRoot.appendingPathComponent("drift_detector_games", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        func writeSyntheticPE64(to url: URL, extraByte: UInt8) throws {
+            var buf = Data(repeating: 0, count: 512)
+            buf[0] = 0x4D; buf[1] = 0x5A
+            buf[0x3C] = 0x40
+            buf[0x40] = 0x50; buf[0x41] = 0x45
+            buf[0x44] = 0x64; buf[0x45] = 0x86
+            buf[0x54] = 0xF0
+            buf[0x58] = 0x0B; buf[0x59] = 0x02
+            buf[511] = extraByte
+            try buf.write(to: url)
+        }
+
+        let stableExe = dir.appendingPathComponent("StableGame.exe")
+        let patchedExe = dir.appendingPathComponent("PatchedGame.exe")
+        let corruptExe = dir.appendingPathComponent("CorruptGame.exe")
+        let missingExe = dir.appendingPathComponent("MissingGame.exe")
+
+        try writeSyntheticPE64(to: stableExe, extraByte: 0x01)
+        try writeSyntheticPE64(to: patchedExe, extraByte: 0x02)
+        try Data("not-a-valid-pe".utf8).write(to: corruptExe)
+
+        let stableProfile = try PEInspector.inspect(exePath: stableExe.path)
+        let oldPatchedProfile = try PEInspector.inspect(exePath: patchedExe.path)
+
+        // Now patch patchedExe on disk so its buildHash drifts!
+        try writeSyntheticPE64(to: patchedExe, extraByte: 0xFF)
+
+        var eStable = GameLibraryEntry(title: "Stable Game", exePath: stableExe.path, prefixName: "Stable")
+        eStable.apply(profile: stableProfile)
+        var ePatched = GameLibraryEntry(title: "Patched | Game", exePath: patchedExe.path, prefixName: "Patched")
+        ePatched.apply(profile: oldPatchedProfile)
+        ePatched.playCount = 7
+        ePatched.isFavorite = true
+        ePatched.fpsCap = 90
+        let eCorrupt = GameLibraryEntry(title: "Corrupt Game", exePath: corruptExe.path, prefixName: "Corrupt")
+        let eMissing = GameLibraryEntry(title: "Missing Game", exePath: missingExe.path, prefixName: "Missing")
+
+        var lib = [eStable, ePatched, eCorrupt, eMissing]
+        let report = ExecutableDriftDetector.audit(library: lib)
+        try expectEqual(report.totalGames, 4)
+        try expectEqual(report.unchangedCount, 1)
+        try expectEqual(report.updatedCount, 1)
+        try expectEqual(report.unreadableCount, 1)
+        try expectEqual(report.missingCount, 1)
+        try expectEqual(report.hasDrift, true)
+        try expectEqual(report.items.first?.status, .missing, "missing items should sort first")
+
+        // applyRefresh updates Patched Game's buildHash while keeping user settings & stats intact
+        let refreshed = ExecutableDriftDetector.applyRefresh(to: &lib, report: report)
+        try expectEqual(refreshed, 1)
+        try expectEqual(lib[1].playCount, 7, "refresh must preserve playCount")
+        try expectEqual(lib[1].isFavorite, true, "refresh must preserve isFavorite")
+        try expectEqual(lib[1].fpsCap, 90, "refresh must preserve fpsCap")
+        let afterReport = ExecutableDriftDetector.audit(library: [lib[0], lib[1]])
+        try expectEqual(afterReport.hasDrift, false, "refreshed executable should now report unchanged")
+
+        let text = ExecutableDriftDetector.formatText(report, home: tempRoot.path)
+        try expect(!text.contains(tempRoot.path), "text report should redact home path")
+        let md = ExecutableDriftDetector.formatMarkdown(report, home: tempRoot.path)
+        try expect(md.contains("\\|") && !md.contains(tempRoot.path), "markdown report should escape pipes and redact home")
     }
 }

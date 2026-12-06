@@ -84,6 +84,8 @@ private func printUsage() {
                                          Reset per-game settings to baseline while keeping playtime & favorites
       DirectMetal library sync-profiles [--dry-run] [--overwrite] [--json|--markdown]
                                          Apply newly matched community profiles across the library safely
+      DirectMetal library verify [--fix] [--json|--markdown]
+                                         Detect updated, moved, missing, or corrupted game executables (PE hash drift)
       DirectMetal library explain <id_or_title> [--json|--markdown]
                                          Preview full dry-run launch plan without spawning Wine
       DirectMetal library lint <id_or_title> [--json|--markdown]
