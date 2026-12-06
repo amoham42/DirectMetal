@@ -1,12 +1,19 @@
 # Community Game Profiles Guide
 
-DirectMetal ships with **200 built-in game profiles** (`5` hardware-verified on Apple Silicon + `195` community presets) in [`runtime/profiles/game_profiles.json`](../runtime/profiles/game_profiles.json). When a game is discovered by `DirectMetal library scan` or added for the first time, the first matching profile automatically seeds optimal per-game settings (`perfProfile`, `dx9Backend`, `upscaleMode`, `retinaMode`, `enableHUD`, `enableSandbox`) without ever overwriting existing user customizations. Existing libraries can pull newly added presets safely anytime via `DirectMetal library sync-profiles` or the **Sync Library** button in the Community Game Profiles Browser (`⇧⌘B`).
+DirectMetal ships with **400 built-in game profiles** (`5` hardware-verified on Apple Silicon + `395` community presets) in [`runtime/profiles/game_profiles.json`](../runtime/profiles/game_profiles.json). When a game is discovered by `DirectMetal library scan` or added for the first time, the first matching profile automatically seeds optimal per-game settings (`perfProfile`, `dx9Backend`, `upscaleMode`, `retinaMode`, `enableHUD`, `enableSandbox`) without ever overwriting existing user customizations. Existing libraries can pull newly added presets safely anytime via `DirectMetal library sync-profiles` or the **Sync Library** button in the Community Game Profiles Browser (`⇧⌘B`).
 
 ---
 
-## 1. Local User Overrides (No Rebuild Needed)
+## 1. Local User Overrides & PR Snippet Export (No Rebuild Needed)
 
-Create or edit `~/Library/Application Support/DirectMetal/game_profiles.json` using the exact same schema (`directmetal.game_profiles.v1`). Any profile with the same `id` overrides the bundled profile, and new `id`s are appended cleanly.
+Create or edit `~/Library/Application Support/DirectMetal/game_profiles.json` using the in-app **Save as Profile…** editor, or directly from the CLI:
+
+```bash
+DirectMetal profiles save Hades --notes "Locked 120 FPS on Apple Silicon"
+DirectMetal profiles export-pr Hades
+```
+
+Any profile with the same `id` overrides the bundled profile, and new `id`s are appended cleanly.
 
 You can also point to an alternate file for testing:
 

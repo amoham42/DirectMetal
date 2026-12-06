@@ -1066,14 +1066,14 @@ class TestShellAndReleaseContracts(unittest.TestCase):
             msg=f"Unguarded macOS 26 / Metal 4 SDK tokens break macos-15 Xcode 16.4 CI: {violations}",
         )
 
-    def test_game_profiles_300_milestone_and_cli_reference_coverage(self) -> None:
+    def test_game_profiles_400_milestone_and_cli_reference_coverage(self) -> None:
         profiles_doc = json.loads(
             (REPO_ROOT / "runtime" / "profiles" / "game_profiles.json").read_text(encoding="utf-8")
         )
         self.assertGreaterEqual(
             len(profiles_doc["profiles"]),
-            300,
-            "Community game profile database should stay at or above 300 validated profiles",
+            400,
+            "Community game profile database should stay at or above 400 validated profiles",
         )
 
         cli_ref = (REPO_ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")

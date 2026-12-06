@@ -4,6 +4,19 @@ All notable changes to **DirectMetal** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-06
+
+### Added
+
+- **400 Validated Community Game Profiles (`runtime/profiles/game_profiles.json`):** Doubled bundled coverage again from `200` to **400 validated profiles** (`5` hardware-verified + `395` community presets across Steam, GOG, and Epic) with zero duplicate IDs, executables, or store IDs.
+- **Custom Local Game Profile Overlay & Community PR Exporter (`UserProfileOverlayManager.swift`, `CustomProfileEditorSheet.swift`, `DirectMetal profiles save|export-pr|remove`):** Save any tuned library game into `~/Library/Application Support/DirectMetal/game_profiles.json` with live schema validation, and copy a ready-to-submit JSON PR snippet in one click.
+- **Privacy-Safe Library Playtime & Stability Report Exporter (`LibraryReportExporter.swift`, `LibraryReportSheet.swift`, `DirectMetal library report`):** Interactive table/Markdown/CSV preview & export joining library metadata with launch stability tiers; enforces RFC 4180 quoting + CWE-1236 formula-injection protection and strips local paths and `customEnv` secrets.
+- **User Game Collections & Sidebar Filter Pills (`⇧⌘C`, `GameCollectionsManager.swift`, `CollectionsManagerSheet.swift`, `DirectMetal collections`):** Organize games into custom named, color-coded, SF-Symbol collections (`collections.json`), filter the sidebar & Poster Gallery via horizontal collection pills, and toggle membership directly from sidebar right-click menus.
+- **Zero-Spawn Wine Prefix Registry Inspector & Atomic Quick-Tuner (`PrefixRegistryInspector.swift`, `PrefixRegistryTuner.swift`, `PrefixRegistrySheet.swift`, `DirectMetal prefix inspect-reg|set-reg`):** Inspect `user.reg` & `system.reg` (Windows version, Retina `LogPixels` DPI, virtual desktop, audio driver, searchable DLL overrides) and atomically tune DPI, virtual desktops, DLL overrides, and audio drivers while preserving UTF-8 BOM, CRLF/LF, timestamps, and multi-line `hex:\` blocks without booting `regedit.exe`.
+- **Save Backup Archive Browser & SHA-256 Verifier (`SaveBackupInspector.swift`, `SaveBackupBrowserSheet.swift`, `DirectMetal prefix list-saves|verify-saves`):** Browse `.dmsaves.tar.gz` archives (including pre-reset safety backups), stream-validate `save_manifest.json` with a 4 MiB bomb cap, run full CryptoKit SHA-256 verification without touching live prefixes, and restore in one click.
+- **Persistent Apple Silicon Benchmark History & Regression Comparator (`BenchmarkHistoryStore.swift`, `DirectMetal bench --compare|--history`, `ShaderCacheAndBenchTabs.swift`):** Persists up to 100 hardware benchmark scorecards (`benchmark_history.jsonl`), automatically matches prior runs on the same Apple Silicon GPU & macOS build, detects throughput/latency improvements and regressions, and displays live `vs prev` delta badges in the Benchmarks tab (`⌘D`).
+- **105-Test Automated Verification Suite & Permanent CI Guardrails:** Expanded coverage to **105 automated tests** (**57** Swift `-warnings-as-errors` + **30** Python tests including broken local Markdown/asset link checks, 1,000-line Swift modularity guardrail, and macOS 15 Xcode 16.4 SDK guard + **7** PSNR/SSIM + **11** native C/Obj-C++ CTest).
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

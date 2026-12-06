@@ -269,7 +269,11 @@ echo "  [OK] DirectMetal info emitted valid JSON"
 "${DM_BIN}" cache verify --json | python3 -m json.tool >/dev/null
 "${DM_BIN}" storage --json | python3 -m json.tool >/dev/null
 "${DM_BIN}" library sync-profiles --dry-run --json | python3 -m json.tool >/dev/null
+"${DM_BIN}" library report --format csv >/dev/null
+"${DM_BIN}" collections list --json | python3 -m json.tool >/dev/null
 "${DM_BIN}" prefix prune --dry-run --json | python3 -m json.tool >/dev/null
+"${DM_BIN}" prefix list-saves --json | python3 -m json.tool >/dev/null
+"${DM_BIN}" bench --history --json | python3 -m json.tool >/dev/null
 echo "  [OK] DirectMetal CLI completions, profiles, history, hud, cache verify, sync-profiles & prefix prune smoke passed"
 
 TEMP_ATTEST="$(mktemp "${TMPDIR:-/tmp}/dm-ci-attest.XXXXXX.json")"
