@@ -401,6 +401,9 @@ struct DirectMetalTests {
             ("GameCollectionsManager: create/rename/delete, toggle membership, prune & persistence", {
                 try testGameCollectionsManager(tempRoot: tempRoot)
             }),
+            ("PrefixRegistryInspector: zero-spawn user.reg/system.reg parsing, DPI, overrides & redaction", {
+                try testPrefixRegistryInspector(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -2966,5 +2969,84 @@ struct DirectMetalTests {
 
         try mgr.deleteCollection(id: rpg.id)
         try expectEqual(mgr.load().collections.count, 0)
+    }
+
+    private static func testPrefixRegistryInspector(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let prefixDir = tempRoot.appendingPathComponent("reg_inspect_prefix", isDirectory: true)
+        try fm.createDirectory(at: prefixDir, withIntermediateDirectories: true)
+
+        // Missing registry files should throw missingRegistryFiles
+        var caughtMissing = false
+        do {
+            _ = try PrefixRegistryInspector.inspect(prefixURL: prefixDir, prefixName: "EmptyPrefix")
+        } catch PrefixRegistryError.missingRegistryFiles {
+            caughtMissing = true
+        }
+        try expectEqual(caughtMissing, true, "empty prefix should throw missingRegistryFiles")
+
+        // Write synthetic system.reg and user.reg with CRLF, BOM, timestamps, #time=, multi-line hex, & overrides
+        let systemReg = """
+        WINE REGISTRY Version 2\r
+        ;; All keys relative to \\\\Machine\r
+        #arch=win64\r
+        \r
+        [Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion] 1732700000\r
+        #time=1db400000000000\r
+        "ProductName"="Microsoft Windows 10"\r
+        "CurrentVersion"="6.3"\r
+        \r
+        [Software\\\\Wine\\\\DllOverrides] 1732700001\r
+        "d3d12"="native"\r
+        "dxgi"="builtin"\r
+        """
+        var userData = Data([0xEF, 0xBB, 0xBF])
+        let userReg = """
+        WINE REGISTRY Version 2
+        [Software\\\\Wine] 1732700002
+        "Version"="win11"
+
+        [Control Panel\\\\Desktop] 1732700003
+        "LogPixels"=dword:000000c0
+        "BinaryBlob"=hex:01,02,03,\\
+          04,05,06
+
+        [Software\\\\Wine\\\\Explorer] 1732700004
+        "Desktop"="MainDesk"
+
+        [Software\\\\Wine\\\\Explorer\\\\Desktops] 1732700005
+        "MainDesk"="2560x1440"
+
+        [Software\\\\Wine\\\\Drivers] 1732700006
+        "Audio"="coreaudio"
+
+        [Software\\\\Wine\\\\DllOverrides] 1732700007
+        "DXGI"="native,builtin"
+        "d3d11"="native"
+        """
+        userData.append(Data(userReg.utf8))
+        try Data(systemReg.utf8).write(to: prefixDir.appendingPathComponent("system.reg"))
+        try userData.write(to: prefixDir.appendingPathComponent("user.reg"))
+
+        let summary = try PrefixRegistryInspector.inspect(prefixURL: prefixDir, prefixName: "Hades")
+        try expectEqual(summary.prefixName, "Hades")
+        try expectEqual(summary.hasSystemReg, true)
+        try expectEqual(summary.hasUserReg, true)
+        try expectEqual(summary.windowsVersion, "win11", "user.reg Version should take precedence over system.reg ProductName")
+        try expectEqual(summary.logPixelsDPI, 192, "0x000000c0 should decode as 192 DPI (Retina 2x)")
+        try expectEqual(summary.virtualDesktopName, "MainDesk")
+        try expectEqual(summary.virtualDesktopResolution, "2560x1440")
+        try expectEqual(summary.audioDriver, "coreaudio")
+        try expectEqual(summary.dllOverrides["d3d12"], "native")
+        try expectEqual(summary.dllOverrides["d3d11"], "native")
+        try expectEqual(summary.dllOverrides["DXGI"], "native,builtin", "user.reg DXGI override should replace system.reg dxgi case-insensitively")
+        try expectEqual(summary.dllOverrides.count, 3)
+        try expect(summary.warnings.isEmpty, "clean synthetic prefix should emit 0 warnings")
+
+        let text = PrefixRegistryInspector.formatText(summary, home: tempRoot.path)
+        try expect(text.contains("win11") && text.contains("192 DPI"), "text report should include Windows version and DPI")
+        try expect(!text.contains(tempRoot.path), "text report should redact home directory")
+        let md = PrefixRegistryInspector.formatMarkdown(summary, home: tempRoot.path)
+        try expect(md.contains("| Field | Value |") && md.contains("| DLL | Override |"), "markdown report should emit summary and DLL override tables")
     }
 }

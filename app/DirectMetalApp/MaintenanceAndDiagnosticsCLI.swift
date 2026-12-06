@@ -5,7 +5,7 @@ import Foundation
 
 func runPrefixCLI(args: [String]) -> Int32 {
     guard let sub = args.first else {
-        fputs("error: prefix requires subcommand (list|stats|prune|create|reset|delete|export-saves|import-saves)\n", stderr)
+        fputs("error: prefix requires subcommand (list|stats|prune|create|reset|delete|inspect-reg|export-saves|import-saves)\n", stderr)
         return 1
     }
     let rest = Array(args.dropFirst())
@@ -153,6 +153,29 @@ func runPrefixCLI(args: [String]) -> Int32 {
             return 0
         } catch {
             fputs("prefix import-saves failed: \(error)\n", stderr)
+            return 1
+        }
+
+    case "inspect-reg", "inspect-registry":
+        let asJSON = rest.contains("--json")
+        let asMarkdown = rest.contains("--markdown") || rest.contains("--md")
+        let positional = rest.filter { !$0.hasPrefix("--") }
+        guard let name = positional.first, !name.isEmpty else {
+            fputs("error: prefix inspect-reg requires <prefix_name> [--json|--markdown]\n", stderr)
+            return 1
+        }
+        do {
+            let summary = try PrefixRegistryInspector.inspect(prefixName: name, prefixManager: mgr)
+            if asJSON {
+                printLibraryJSON(summary)
+            } else if asMarkdown {
+                print(PrefixRegistryInspector.formatMarkdown(summary))
+            } else {
+                print(PrefixRegistryInspector.formatText(summary))
+            }
+            return 0
+        } catch {
+            fputs("prefix inspect-reg failed: \(error.localizedDescription)\n", stderr)
             return 1
         }
 

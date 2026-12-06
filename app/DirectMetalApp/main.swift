@@ -19,6 +19,8 @@ private func printUsage() {
       DirectMetal prefix create <name>   Create an APFS CoW prefix immediately
       DirectMetal prefix reset <name>    Reset an existing APFS CoW prefix
       DirectMetal prefix delete <name>   Delete an APFS CoW prefix
+      DirectMetal prefix inspect-reg <name> [--json|--markdown]
+                                         Read-only inspect Wine user.reg & system.reg (Windows version, DPI, DLL overrides)
       DirectMetal prefix export-saves <name> <out.tar.gz>
                                          Export SHA-256 verified Windows save data from a prefix
       DirectMetal prefix import-saves <archive.tar.gz> <name>

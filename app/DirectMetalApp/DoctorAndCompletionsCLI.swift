@@ -289,8 +289,12 @@ _directmetal() {
       _values 'runtime subcommand' $sub
       ;;
     prefix)
-      local -a sub=(list stats prune create reset delete export-saves import-saves)
+      local -a sub=(list stats prune create reset delete inspect-reg export-saves import-saves)
       _values 'prefix subcommand' $sub
+      ;;
+    collections)
+      local -a sub=(list create rename delete add remove prune)
+      _values 'collections subcommand' $sub
       ;;
     cache)
       local -a sub=(status list verify prune export import sync clear)
@@ -366,7 +370,10 @@ _directmetal_completions() {
       COMPREPLY=( $(compgen -W "status install update remove warm stop-servers" -- "${cur}") )
       ;;
     prefix)
-      COMPREPLY=( $(compgen -W "list stats prune create reset delete export-saves import-saves" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "list stats prune create reset delete inspect-reg export-saves import-saves" -- "${cur}") )
+      ;;
+    collections)
+      COMPREPLY=( $(compgen -W "list create rename delete add remove prune" -- "${cur}") )
       ;;
     cache)
       COMPREPLY=( $(compgen -W "status list verify prune export import sync clear" -- "${cur}") )
