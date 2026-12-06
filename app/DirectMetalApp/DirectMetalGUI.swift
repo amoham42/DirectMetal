@@ -25,7 +25,7 @@ final class DirectMetalViewModel: ObservableObject {
     @Published var attestationKeyId: String = ""
     @Published var attestationVerified: Bool = false
     @Published var attestationRunning: Bool = false
-    @Published var statusMessage: String = "Ready — scan your library or drop a DirectX 9/10/11/12 .exe anywhere."
+    @Published var statusMessage: String = "Ready"
     @Published var runningGameID: String?
     @Published var isScanning: Bool = false
     @Published var isCacheBusy: Bool = false
@@ -84,8 +84,16 @@ final class DirectMetalViewModel: ObservableObject {
     @Published var showCollectionsSheet: Bool = false
     // Save Backup Archive Browser & SHA-256 Verifier sheet
     @Published var showSaveBackupsSheet: Bool = false
-    // Detail vs Poster Gallery toggle
-    @Published var showGalleryView: Bool = false
+    // Visual Library shelf is the default view; clicking a game opens its Game Page.
+    @Published var showGalleryView: Bool = true
+    // Storefronts Hub (Connect Steam, Epic Games, GOG, Battle.net, Ubisoft Connect)
+    @Published var showStorefrontsView: Bool = false
+    @Published var storefrontStatuses: [StorefrontKind: StorefrontStatus] = [:]
+    @Published var activeStorefrontTask: StorefrontKind? = nil
+    @Published var storefrontTaskPhase: String = ""
+    @Published var storefrontTaskFraction: Double = -1
+    @Published var storefrontTaskError: String? = nil
+    @Published var activeStoreFilter: StorefrontKind? = nil
     // Sidebar quick filter + sort (sort order persists across launches)
     @Published var libraryFilter: LibraryFilter = .all
     @Published var collections: [GameCollection] = []
@@ -111,6 +119,7 @@ final class DirectMetalViewModel: ObservableObject {
         selectedID = library.max(by: { ($0.lastPlayedUtc ?? "") < ($1.lastPlayedUtc ?? "") })?.id ?? library.first?.id
         reloadCollections()
         refreshPrefixes()
+        refreshStorefronts()
         // Let the window appear first: attestation spawns subprocesses / Secure Enclave work.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.runAttestationCheck()
@@ -146,14 +155,28 @@ final class DirectMetalViewModel: ObservableObject {
         return collections.first(where: { $0.id == id })
     }
 
-    /// What the sidebar shows: search, then quick filter, then active collection, then sort order.
+    /// What the library shows: search, then storefront filter, then quick filter, then active collection, then sort order.
     var filteredLibrary: [GameLibraryEntry] {
         var matches = searchMatches.filter(libraryFilter.matches)
+        if let store = activeStoreFilter {
+            matches = matches.filter { ($0.storeSource ?? "").lowercased() == store.storeSourceKey }
+        }
         if let col = activeCollection {
             let memberIDs = Set(col.gameIDs)
             matches = matches.filter { memberIDs.contains($0.id) }
         }
         return librarySort.sorted(matches)
+    }
+
+    /// Number of games in the library belonging to a specific storefront.
+    func storeGameCount(_ kind: StorefrontKind) -> Int {
+        library.reduce(0) { $0 + (($1.storeSource ?? "").lowercased() == kind.storeSourceKey ? 1 : 0) }
+    }
+
+    var connectedStorefrontNames: [String] {
+        StorefrontKind.allCases.compactMap { kind in
+            storefrontStatuses[kind]?.isConnected == true ? kind.shortName : nil
+        }
     }
 
     /// Chip counts reflect the current search so they always match what a click would show.
@@ -168,12 +191,14 @@ final class DirectMetalViewModel: ObservableObject {
     }
 
     var isFiltering: Bool {
-        libraryFilter != .all || activeCollectionID != nil || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        libraryFilter != .all || activeCollectionID != nil || activeStoreFilter != nil
+            || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func clearFilters() {
         libraryFilter = .all
         activeCollectionID = nil
+        activeStoreFilter = nil
         searchText = ""
     }
 
@@ -411,7 +436,10 @@ final class DirectMetalViewModel: ObservableObject {
                 } else if self.selectedID == nil {
                     self.selectedID = result.first?.id
                 }
-                self.statusMessage = "Library scan complete — \(added.count) new, \(result.count) game\(result.count == 1 ? "" : "s") total."
+                self.statusMessage = added.isEmpty
+                    ? "Library up to date (\(result.count) game\(result.count == 1 ? "" : "s"))."
+                    : "Synced \(added.count) new game\(added.count == 1 ? "" : "s") (\(result.count) total)."
+                self.refreshStorefronts()
             }
         }
     }
@@ -649,6 +677,156 @@ final class DirectMetalViewModel: ObservableObject {
             guard FileManager.default.fileExists(atPath: prefix.path) else { return }
             WineserverPool.warm(prefixURL: prefix, wineserverBin: ws, persistSeconds: 180)
         }
+    }
+
+    // MARK: Storefront Connections & Consumer Presets
+
+    func refreshStorefronts() {
+        let snapshot = library
+        DispatchQueue.global(qos: .userInitiated).async {
+            let detected = StorefrontConnectionManager.detectAll(library: snapshot)
+            DispatchQueue.main.async {
+                self.storefrontStatuses = detected
+            }
+        }
+    }
+
+    func openStorefrontsHub() {
+        showStorefrontsView = true
+    }
+
+    func selectLibraryHome() {
+        showStorefrontsView = false
+        showGalleryView = true
+        activeStoreFilter = nil
+        activeCollectionID = nil
+        libraryFilter = .all
+    }
+
+    func selectFavoritesView() {
+        showStorefrontsView = false
+        showGalleryView = true
+        activeStoreFilter = nil
+        activeCollectionID = nil
+        libraryFilter = .favorites
+    }
+
+    func selectStorefrontFilter(_ kind: StorefrontKind) {
+        let status = storefrontStatuses[kind]
+        if status?.isConnected == true || storeGameCount(kind) > 0 {
+            showStorefrontsView = false
+            showGalleryView = true
+            activeCollectionID = nil
+            libraryFilter = .all
+            activeStoreFilter = kind
+        } else {
+            showStorefrontsView = true
+        }
+    }
+
+    func connectStorefront(_ kind: StorefrontKind) {
+        guard activeStorefrontTask == nil else { return }
+        guard let paths = runtimePaths else {
+            storefrontTaskError = StorefrontConnectionError.runtimeMissing.localizedDescription
+            statusMessage = "Install the runtime first to connect \(kind.displayName)."
+            return
+        }
+        // If already installed in a managed prefix, launch it directly for login/downloads!
+        if let st = storefrontStatuses[kind], st.canOpenClient {
+            openStorefront(kind)
+            return
+        }
+        activeStorefrontTask = kind
+        storefrontTaskPhase = "Preparing \(kind.displayName)…"
+        storefrontTaskFraction = 0.05
+        storefrontTaskError = nil
+        statusMessage = "Connecting \(kind.displayName)…"
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let exe = try StorefrontConnectionManager.downloadAndInstall(kind, paths: paths) { phase, frac in
+                    DispatchQueue.main.async {
+                        self.storefrontTaskPhase = phase
+                        self.storefrontTaskFraction = frac
+                        self.statusMessage = phase
+                    }
+                }
+                DispatchQueue.main.async {
+                    self.storefrontTaskPhase = "Opening \(kind.displayName) — sign in to install games…"
+                    self.storefrontTaskFraction = 1.0
+                    self.refreshStorefronts()
+                    self.refreshPrefixes()
+                }
+                _ = try? StorefrontConnectionManager.launchClient(
+                    kind,
+                    clientExe: exe,
+                    prefixName: kind.managedPrefixName,
+                    paths: paths
+                )
+                DispatchQueue.main.async {
+                    self.activeStorefrontTask = nil
+                    self.storefrontTaskPhase = ""
+                    self.storefrontTaskFraction = -1
+                    self.statusMessage = "\(kind.displayName) connected. Syncing games…"
+                    self.scanLibrary()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.activeStorefrontTask = nil
+                    self.storefrontTaskPhase = ""
+                    self.storefrontTaskFraction = -1
+                    self.storefrontTaskError = error.localizedDescription
+                    self.statusMessage = "Could not connect \(kind.displayName): \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    func openStorefront(_ kind: StorefrontKind) {
+        guard activeStorefrontTask == nil else { return }
+        guard let paths = runtimePaths else {
+            statusMessage = "Install the runtime first to open \(kind.displayName)."
+            return
+        }
+        guard let st = storefrontStatuses[kind], let exe = st.clientExecutable, let prefix = st.prefixName else {
+            connectStorefront(kind)
+            return
+        }
+        activeStorefrontTask = kind
+        storefrontTaskPhase = "\(kind.displayName) is open — games sync automatically when closed"
+        storefrontTaskFraction = -1
+        storefrontTaskError = nil
+        statusMessage = "Opening \(kind.displayName)…"
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = try? StorefrontConnectionManager.launchClient(kind, clientExe: exe, prefixName: prefix, paths: paths)
+            DispatchQueue.main.async {
+                self.activeStorefrontTask = nil
+                self.storefrontTaskPhase = ""
+                self.statusMessage = "Syncing \(kind.displayName) library…"
+                self.scanLibrary()
+            }
+        }
+    }
+
+    func applySimplePreset(_ preset: SimpleQualityPreset, for entry: GameLibraryEntry) {
+        update(entry.id) { e in
+            switch preset {
+            case .auto:
+                e.perfProfile = .balanced
+                e.upscaleMode = "off"
+                e.retinaMode = true
+            case .balanced:
+                e.perfProfile = .balanced
+                e.upscaleMode = "quality"
+                e.retinaMode = true
+            case .performance:
+                e.perfProfile = .ultra
+                e.upscaleMode = "performance"
+                e.retinaMode = true
+            }
+        }
+        statusMessage = "Set \(entry.title) to \(preset.rawValue) preset."
     }
 
     // MARK: Attestation

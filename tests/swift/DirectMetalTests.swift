@@ -425,6 +425,9 @@ struct DirectMetalTests {
             ("LibraryEmptyState & LauncherStyle: collection-aware empty states, primary API & compact metadata", {
                 try testLibraryEmptyStateAndCompactMetadata()
             }),
+            ("StorefrontConnectionManager: HTTPS allowlist, prefix & Heroic detection, SimpleQualityPreset", {
+                try testStorefrontConnectionManager(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3414,5 +3417,58 @@ struct DirectMetalTests {
         try expectEqual(LauncherStyle.compactMetadata(for: bare), "", "unknown arch, no store and no playtime yields no metadata")
         try expectEqual(GameDetailTab.allCases.map(\.rawValue),
                         ["Play & Graphics", "Environment & Mods", "Diagnostics & Storage"])
+    }
+
+    private static func testStorefrontConnectionManager(tempRoot: URL) throws {
+        // 1. All official vendor installer URLs must pass HTTPS + allowlist; arbitrary/HTTP URLs must be rejected.
+        for kind in StorefrontKind.allCases {
+            try expect(StorefrontConnectionManager.isAllowedInstallerURL(kind.installerURL),
+                       "\(kind.displayName) installer URL must be allowlisted HTTPS")
+        }
+        try expect(!StorefrontConnectionManager.isAllowedInstallerURL(URL(string: "http://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe")!),
+                   "non-HTTPS installer URL must be rejected")
+        try expect(!StorefrontConnectionManager.isAllowedInstallerURL(URL(string: "https://evil.example.com/SteamSetup.exe")!),
+                   "untrusted host installer URL must be rejected")
+
+        // 2. Prefix & Heroic detection inside an isolated temp HOME.
+        let fm = FileManager.default
+        let fakeHome = tempRoot.appendingPathComponent("storefront_home", isDirectory: true)
+        let steamExe = fakeHome.appendingPathComponent(
+            "Library/Application Support/DirectMetal/Prefixes/steam/drive_c/Program Files (x86)/Steam/steam.exe")
+        let heroicEpic = fakeHome.appendingPathComponent(
+            "Library/Application Support/heroic/legendaryConfig/legendary/installed.json")
+        try fm.createDirectory(at: steamExe.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createDirectory(at: heroicEpic.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("MZ".utf8).write(to: steamExe)
+        try Data("{}".utf8).write(to: heroicEpic)
+
+        let prevHome = ProcessInfo.processInfo.environment["HOME"]
+        setenv("HOME", fakeHome.path, 1)
+        defer {
+            if let prevHome { setenv("HOME", prevHome, 1) } else { unsetenv("HOME") }
+        }
+
+        let sampleLib = [
+            GameLibraryEntry(title: "Hades", exePath: "/tmp/Hades.exe", prefixName: "steam", storeSource: "steam"),
+            GameLibraryEntry(title: "Alan Wake 2", exePath: "/tmp/AW2.exe", prefixName: "epic", storeSource: "epic"),
+        ]
+        let statuses = StorefrontConnectionManager.detectAll(library: sampleLib)
+        try expectEqual(statuses[.steam]?.installSource, .directMetalPrefix("steam"))
+        try expectEqual(statuses[.steam]?.canOpenClient, true)
+        try expectEqual(statuses[.steam]?.gameCount, 1)
+        try expectEqual(statuses[.epic]?.installSource, .heroicLinked)
+        try expectEqual(statuses[.epic]?.isConnected, true)
+        try expectEqual(statuses[.gog]?.installSource, .notConnected)
+
+        // 3. Consumer quality preset inference.
+        var perfEntry = sampleLib[0]
+        perfEntry.perfProfile = .ultra
+        perfEntry.upscaleMode = "performance"
+        try expectEqual(SimpleQualityPreset.infer(from: perfEntry), .performance)
+        perfEntry.perfProfile = .balanced
+        perfEntry.upscaleMode = "quality"
+        try expectEqual(SimpleQualityPreset.infer(from: perfEntry), .balanced)
+        perfEntry.upscaleMode = "off"
+        try expectEqual(SimpleQualityPreset.infer(from: perfEntry), .auto)
     }
 }
