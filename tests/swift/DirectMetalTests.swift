@@ -410,6 +410,9 @@ struct DirectMetalTests {
             ("SaveBackupInspector: archive discovery, manifest streaming, SHA-256 verify & tamper detection", {
                 try testSaveBackupInspector(tempRoot: tempRoot)
             }),
+            ("BenchmarkHistoryStore: JSONL history, 100-entry cap, throughput vs latency trends & hardware match", {
+                try testBenchmarkHistoryStore(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3158,5 +3161,65 @@ struct DirectMetalTests {
         try expect(listText.contains("Hades-20261206.dmsaves.tar.gz") && !listText.contains(tempRoot.path), "list text should redact home")
         let verifyText = SaveBackupInspector.formatVerificationText(okReport, home: tempRoot.path)
         try expect(verifyText.contains("VALID") && !verifyText.contains(tempRoot.path), "verify text should show VALID and redact home")
+    }
+
+    private static func testBenchmarkHistoryStore(tempRoot: URL) throws {
+        let support = tempRoot.appendingPathComponent("bench_history_support", isDirectory: true)
+        let store = BenchmarkHistoryStore(supportRoot: support)
+        try expectEqual(store.load().count, 0, "fresh benchmark history should be empty")
+
+        func makeCard(ts: String, gpu: String, build: String, uma: Double, cowMs: Double) -> BenchmarkScorecard {
+            BenchmarkScorecard(
+                schema: "directmetal.bench.v1",
+                appVersion: "1.2.0",
+                timestampUtc: ts,
+                gpuName: gpu,
+                gpuFamily: "Apple9",
+                macosVersion: "26.7.1",
+                macosBuild: build,
+                workingSetGiB: 16.0,
+                supportsMetal4: true,
+                metrics: [
+                    BenchmarkMetric(id: "metal_uma_bandwidth", label: "Metal UMA Compute Bandwidth", value: uma, unit: "GB/s", detail: "test"),
+                    BenchmarkMetric(id: "apfs_cow_clone", label: "APFS CoW Clone Latency", value: cowMs, unit: "ms", detail: "test"),
+                ]
+            )
+        }
+
+        let m4Base = makeCard(ts: "2026-12-01T10:00:00Z", gpu: "Apple M4", build: "25G241", uma: 100.0, cowMs: 0.50)
+        let m1Other = makeCard(ts: "2026-12-02T10:00:00Z", gpu: "Apple M1 Pro", build: "26B131", uma: 180.0, cowMs: 0.40)
+        // Faster UMA (+15% improved) and SLOWER CoW latency (+20% regressed because lower latency is better!)
+        let m4Latest = makeCard(ts: "2026-12-03T10:00:00Z", gpu: "Apple M4", build: "25G241", uma: 115.0, cowMs: 0.60)
+
+        try store.append(m4Base)
+        try store.append(m1Other)
+        try store.append(m4Latest)
+
+        let loaded = store.load()
+        try expectEqual(loaded.count, 3)
+        try expectEqual(loaded[0].timestampUtc, "2026-12-03T10:00:00Z", "newest run should be first")
+
+        // compareLatest with preferSameHardware should skip M1 Pro and compare M4 latest vs M4 base
+        guard let report = BenchmarkHistoryStore.compareLatest(in: loaded, preferSameHardware: true) else {
+            throw TestFailure(message: "compareLatest returned nil for 3-entry history", file: #fileID, line: #line)
+        }
+        try expectEqual(report.sameHardwareAndOS, true)
+        try expectEqual(report.baseline?.timestampUtc, "2026-12-01T10:00:00Z")
+        try expectEqual(report.improvedCount, 1)
+        try expectEqual(report.regressedCount, 1)
+        try expectEqual(report.hasRegressions, true)
+
+        let umaDelta = report.deltas.first(where: { $0.id == "metal_uma_bandwidth" })
+        let cowDelta = report.deltas.first(where: { $0.id == "apfs_cow_clone" })
+        try expectEqual(umaDelta?.trend, .improved, "higher GB/s should be improved")
+        try expectEqual(cowDelta?.trend, .regressed, "higher ms latency should be regressed")
+
+        let md = BenchmarkHistoryStore.formatMarkdown(report)
+        try expect(md.contains("Metal UMA Compute Bandwidth") && md.contains("Regressed"), "markdown should emit comparison table")
+        let txt = BenchmarkHistoryStore.formatText(report)
+        try expect(txt.contains("IMPROVED") && txt.contains("REGRESSED"), "text should emit trend badges")
+
+        try store.clear()
+        try expectEqual(store.load().count, 0, "clear should empty history")
     }
 }

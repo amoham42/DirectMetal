@@ -388,6 +388,8 @@ struct AppleSiliconBenchmarkTab: View {
     @Binding var isRunningBenchmark: Bool
 
     @State private var copiedBenchmark: Bool = false
+    @State private var comparisonReport: BenchmarkComparisonReport? = nil
+    @State private var historyCount: Int = 0
 
     var body: some View {
         let gridColumns = [
@@ -417,7 +419,8 @@ struct AppleSiliconBenchmarkTab: View {
                     VStack(alignment: .leading, spacing: 12) {
                         LazyVGrid(columns: gridColumns, spacing: 12) {
                             ForEach(card.metrics, id: \.id) { metric in
-                                BenchmarkMetricCard(metric: metric)
+                                let delta = comparisonReport?.deltas.first(where: { $0.id == metric.id })
+                                BenchmarkMetricCard(metric: metric, delta: delta)
                             }
                         }
                         .opacity(isRunningBenchmark ? 0.6 : 1.0)
@@ -456,6 +459,25 @@ struct AppleSiliconBenchmarkTab: View {
                         .frame(maxWidth: 460)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear {
+            loadBenchmarkHistory()
+        }
+    }
+
+    private func loadBenchmarkHistory() {
+        DispatchQueue.global(qos: .utility).async {
+            let history = BenchmarkHistoryStore().load()
+            let report = BenchmarkHistoryStore.compareLatest(in: history)
+            DispatchQueue.main.async {
+                self.historyCount = history.count
+                if self.benchmarkScorecard == nil, let latest = history.first {
+                    self.benchmarkScorecard = latest
+                }
+                if self.comparisonReport == nil {
+                    self.comparisonReport = report
+                }
             }
         }
     }
@@ -503,7 +525,8 @@ struct AppleSiliconBenchmarkTab: View {
                     Spacer(minLength: 8)
 
                     if let card = benchmarkScorecard {
-                        Text("v\(card.appVersion) · \(card.metrics.count) metrics")
+                        let histSuffix = historyCount > 1 ? " · \(historyCount) runs saved" : ""
+                        Text("v\(card.appVersion) · \(card.metrics.count) metrics\(histSuffix)")
                             .font(.caption2.monospaced())
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
@@ -519,9 +542,16 @@ struct AppleSiliconBenchmarkTab: View {
         isRunningBenchmark = true
         copiedBenchmark = false
         DispatchQueue.global(qos: .userInitiated).async {
+            let store = BenchmarkHistoryStore()
+            let prior = store.load()
             let card = DirectMetalBenchmark.runAll()
+            try? store.append(card)
+            let updated = [card] + prior
+            let report = BenchmarkHistoryStore.compareLatest(in: updated)
             DispatchQueue.main.async {
                 self.benchmarkScorecard = card
+                self.comparisonReport = report
+                self.historyCount = min(updated.count, BenchmarkHistoryStore.maxEntries)
                 self.isRunningBenchmark = false
                 self.vm.statusMessage = "Completed Apple Silicon benchmark scorecard (\(card.metrics.count) subsystems)."
             }
@@ -601,6 +631,19 @@ private struct ShaderCacheEntryRow: View {
 
 private struct BenchmarkMetricCard: View {
     let metric: BenchmarkMetric
+    var delta: BenchmarkMetricDelta? = nil
+
+    private var deltaPill: (label: String, color: Color)? {
+        guard let d = delta, let pct = d.deltaPercent, d.trend != .noBaseline else { return nil }
+        let sign = pct >= 0 ? "+" : ""
+        let text = String(format: "%@%.1f%% vs prev", sign, pct)
+        switch d.trend {
+        case .improved: return (text, .green)
+        case .regressed: return (text, .orange)
+        case .unchanged: return (text, .secondary)
+        case .noBaseline: return nil
+        }
+    }
 
     private var visualStyle: (icon: String, tint: Color) {
         switch metric.id {
@@ -634,12 +677,24 @@ private struct BenchmarkMetricCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("\(metric.value) \(metric.unit)")
-                .font(.system(size: 22, weight: .bold, design: .monospaced))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .textSelection(.enabled)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(metric.value) \(metric.unit)")
+                    .font(.system(size: 22, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .textSelection(.enabled)
+
+                if let pill = deltaPill {
+                    Text(pill.label)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(pill.color)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(pill.color.opacity(0.14), in: Capsule())
+                        .fixedSize()
+                }
+            }
 
             Spacer(minLength: 0)
 

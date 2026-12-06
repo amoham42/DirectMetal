@@ -267,7 +267,76 @@ enum DirectMetalBenchmark {
 func runBenchmarkCLI(args: [String]) -> Int32 {
     let asJSON = args.contains("--json")
     let asMarkdown = args.contains("--markdown") || args.contains("--md")
+    let store = BenchmarkHistoryStore()
+
+    if args.contains("--clear-history") {
+        do {
+            try store.clear()
+            if asJSON {
+                print("{\"cleared\":true}")
+            } else {
+                print("Cleared benchmark history at \(LaunchDiagnostics.redactHome(store.fileURL.path)).")
+            }
+            return 0
+        } catch {
+            fputs("bench --clear-history failed: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+
+    if args.contains("--history") {
+        var limit = 20
+        if let idx = args.firstIndex(of: "--limit"), idx + 1 < args.count, let n = Int(args[idx + 1]), n > 0 {
+            limit = n
+        }
+        let history = store.load(limit: limit)
+        if asJSON {
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? enc.encode(history), let str = String(data: data, encoding: .utf8) {
+                print(str)
+            }
+            return 0
+        }
+        if history.isEmpty {
+            print("No saved benchmark runs yet. Run `DirectMetal bench` to record a baseline.")
+            return 0
+        }
+        if args.contains("--compare"), let report = BenchmarkHistoryStore.compareLatest(in: history) {
+            print(asMarkdown ? BenchmarkHistoryStore.formatMarkdown(report) : BenchmarkHistoryStore.formatText(report))
+            return 0
+        }
+        print("DirectMetal Benchmark History (\(history.count) run\(history.count == 1 ? "" : "s"))")
+        print(String(repeating: "-", count: 74))
+        for (i, item) in history.enumerated() {
+            let summary = item.metrics.map { "\($0.id)=\($0.value)\($0.unit)" }.joined(separator: "  ")
+            print("[\(i + 1)] \(item.timestampUtc)  \(item.gpuName) (\(item.macosBuild))  v\(item.appVersion)")
+            print("    \(summary)")
+        }
+        return 0
+    }
+
+    let priorHistory = store.load()
     let card = DirectMetalBenchmark.runAll()
+    if !args.contains("--no-save") {
+        try? store.append(card)
+    }
+
+    if args.contains("--compare") {
+        let combined = [card] + priorHistory
+        let report = BenchmarkHistoryStore.compareLatest(in: combined)
+            ?? BenchmarkHistoryStore.compare(current: card, against: nil)
+        if asJSON {
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? enc.encode(report), let str = String(data: data, encoding: .utf8) {
+                print(str)
+            }
+            return 0
+        }
+        print(asMarkdown ? BenchmarkHistoryStore.formatMarkdown(report) : BenchmarkHistoryStore.formatText(report))
+        return 0
+    }
 
     if asJSON {
         let enc = JSONEncoder()

@@ -13,7 +13,7 @@ DM="/Applications/DirectMetal-Lite.app/Contents/MacOS/DirectMetal"
 | Command | Description |
 | :--- | :--- |
 | `DirectMetal doctor [--json]` | Run a 9-point Apple Silicon readiness check (GPU/Metal, macOS tier, ARM64EC runtime + `codesign`, graphics layers, base prefix, Display Retina/ProMotion/HDR, shader cache + profiles, controllers, SIP/SSV/Secure Enclave). Exits `0` if ok/warn, `1` on failure. |
-| `DirectMetal bench [--json\|--markdown]` | Run built-in Apple Silicon microbenchmarks (Metal UMA shared-memory compute bandwidth, APFS CoW `clonefile` latency, ARMv8 hardware SHA-256 throughput, and cached PE32+ inspection latency) and emit a shareable scorecard. |
+| `DirectMetal bench [--compare] [--history [--limit N]] [--clear-history] [--no-save] [--json\|--markdown]` | Run built-in Apple Silicon microbenchmarks (Metal UMA shared-memory compute bandwidth, APFS CoW `clonefile` latency, ARMv8 hardware SHA-256 throughput, and cached PE32+ inspection latency), persist runs to `benchmark_history.jsonl`, and compare against prior baselines. |
 | `DirectMetal history [--limit N] [--json\|--markdown] [--clear]` | Inspect, export, or clear persistent structured game launch history (`launch_history.jsonl`, auto-capped at 200 entries). |
 | `DirectMetal history stats [--json\|--markdown]` | Aggregate per-game stability tiers (`Rock Solid`, `Mostly Stable`, `Needs Attention`), ARM64EC/Rosetta mix, and median APFS CoW clone speed from launch history. |
 | `DirectMetal diagnose-log <logfile> [--json\|--markdown]` | Single-pass crash & error triage on a Wine/Mullion/DXMT/DXVK/Seatbelt log (detects anti-cheat, missing DLLs, Seatbelt EPERM, GPU OOM, D3D12 alignment, shader compile errors & suggests fixes). |
