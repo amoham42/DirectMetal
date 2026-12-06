@@ -223,6 +223,7 @@ struct GameDetailHero: View {
 /// (the scrim is the window background colour itself, so contrast holds in Light and Dark Mode).
 private struct HeroBackdrop: View {
     let entry: GameLibraryEntry
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
@@ -231,15 +232,20 @@ private struct HeroBackdrop: View {
                 if let image {
                     Image(nsImage: image)
                         .resizable()
+                        .interpolation(.high)
                         .aspectRatio(contentMode: .fill)
-                        .saturation(0.35)
-                        .blur(radius: 38, opaque: true)
-                        .scaleEffect(1.25)
-                        .opacity(0.7)
+                        .saturation(0.32)
+                        .blur(radius: 48, opaque: true)
+                        .scaleEffect(1.3)
+                        .opacity(colorScheme == .dark ? 0.52 : 0.28)
                 }
             }
             LinearGradient(
-                colors: [DMColor.canvas.opacity(0.93), DMColor.canvas.opacity(0.80), DMColor.canvas.opacity(0.62)],
+                colors: [
+                    DMColor.canvas.opacity(colorScheme == .dark ? 0.93 : 0.96),
+                    DMColor.canvas.opacity(colorScheme == .dark ? 0.80 : 0.88),
+                    DMColor.canvas.opacity(colorScheme == .dark ? 0.64 : 0.78),
+                ],
                 startPoint: .leading,
                 endPoint: .trailing
             )

@@ -185,7 +185,7 @@ struct GamePosterCard: View {
         VStack(alignment: .leading, spacing: 0) {
             PosterArtwork(entry: entry, zoomed: lifted)
                 .overlay { hoverScrim }
-                .overlay { quickPlay }
+                .overlay(alignment: .bottomTrailing) { quickPlay.padding(DMSpacing.sm + 2) }
                 .overlay(alignment: .topLeading) { favoriteToggle }
                 .overlay(alignment: .topTrailing) { runningBadge }
                 .clipped()
