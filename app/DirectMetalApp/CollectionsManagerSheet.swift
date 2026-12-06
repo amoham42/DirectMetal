@@ -81,7 +81,6 @@ struct CollectionsManagerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
-            Divider()
             if document.collections.isEmpty {
                 ContentUnavailableView {
                     Label("No Game Collections Yet", systemImage: "rectangle.stack.badge.plus")
@@ -89,22 +88,21 @@ struct CollectionsManagerSheet: View {
                     Text("Group your Windows games into custom collections like RPGs, Co-op, or Favorites.")
                 } actions: {
                     Button { openNewCollectionForm() } label: { Label("Create Your First Collection", systemImage: "plus.circle.fill") }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(DMPrimaryButtonStyle())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
                     collectionsListColumn.frame(width: 240)
-                    Divider()
+                    Rectangle().fill(DMColor.hairline).frame(width: 1)
                     membershipEditorColumn.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let status {
-                Divider()
+                DMHairline()
                 statusBanner(status)
             }
-            Divider()
             footerBar
         }
         .frame(minWidth: 720, idealWidth: 800, minHeight: 500, idealHeight: 580)
@@ -133,34 +131,28 @@ struct CollectionsManagerSheet: View {
     // MARK: Header & New Collection popover
 
     private var headerBar: some View {
-        HStack(spacing: 10) {
-            Label("Game Collections", systemImage: "rectangle.stack.fill")
-                .font(.title2.bold())
-                .lineLimit(1)
-
-            Text("\(document.collections.count) collection\(document.collections.count == 1 ? "" : "s")")
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 9).padding(.vertical, 3.5)
-                .background(Color.secondary.opacity(0.11), in: Capsule())
-
-            Spacer(minLength: 8)
-
-            if staleMembershipCount > 0 {
-                Button { pruneStaleMemberships() } label: {
-                    Label("Prune Stale (\(staleMembershipCount))", systemImage: "sparkles.rectangle.stack")
+        DMSheetHeader(
+            title: "Game Collections",
+            subtitle: "\(document.collections.count) collection\(document.collections.count == 1 ? "" : "s") · group your library into custom shelves",
+            systemImage: "rectangle.stack.fill"
+        ) {
+            HStack(spacing: DMSpacing.sm) {
+                if staleMembershipCount > 0 {
+                    Button { pruneStaleMemberships() } label: {
+                        Label("Prune Stale (\(staleMembershipCount))", systemImage: "sparkles.rectangle.stack")
+                            .monospacedDigit()
+                    }
+                    .controlSize(.small).tint(DMColor.warning)
+                    .help("Remove \(staleMembershipCount) stale game ID\(staleMembershipCount == 1 ? "" : "s") not in your library")
                 }
-                .controlSize(.small).tint(.orange)
-                .help("Remove \(staleMembershipCount) stale game ID\(staleMembershipCount == 1 ? "" : "s") not in your library")
-            }
 
-            Button { openNewCollectionForm() } label: {
-                Label("New Collection", systemImage: "plus")
+                Button { openNewCollectionForm() } label: {
+                    Label("New Collection", systemImage: "plus")
+                }
+                .controlSize(.small).buttonStyle(.borderedProminent).tint(DMColor.accent)
+                .popover(isPresented: $showNewPopover, arrowEdge: .bottom) { newCollectionPopover }
             }
-            .controlSize(.small).buttonStyle(.borderedProminent)
-            .popover(isPresented: $showNewPopover, arrowEdge: .bottom) { newCollectionPopover }
         }
-        .padding(.horizontal, 22).padding(.vertical, 15)
     }
 
     private var newCollectionPopover: some View {
@@ -168,41 +160,41 @@ struct CollectionsManagerSheet: View {
         let colorCols = Array(repeating: GridItem(.fixed(24), spacing: 8), count: 5)
         let tint = newAccent.swiftUIColor
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+            HStack(spacing: DMSpacing.sm) {
                 Image(systemName: newSymbol)
                     .font(.headline).foregroundStyle(tint).frame(width: 24, height: 24)
                     .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text("New Collection").font(.headline)
+                Text("New Collection").font(.headline).foregroundStyle(DMColor.ink)
             }
             TextField("Collection name (e.g. RPGs, Co-op…)", text: $newName)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { createNewCollection() }
 
-            Text("Icon").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            DMSectionHeader("Icon")
             LazyVGrid(columns: iconCols, spacing: 6) {
                 ForEach(curatedCollectionSymbols, id: \.self) { symbol in
                     let active = newSymbol == symbol
                     Button { newSymbol = symbol } label: {
                         Image(systemName: symbol)
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(active ? tint : .secondary)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(active ? tint : DMColor.inkMuted)
                             .frame(width: 30, height: 28)
-                            .background(active ? tint.opacity(0.18) : Color.secondary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(active ? tint.opacity(0.65) : .clear, lineWidth: 1.2))
+                            .background(active ? tint.opacity(0.18) : DMColor.surfaceRaised,
+                                        in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous)
+                                .strokeBorder(active ? tint.opacity(0.65) : DMColor.hairline, lineWidth: active ? 1.2 : 1))
                     }
                     .buttonStyle(.plain).help(symbol)
                 }
             }
 
-            Text("Accent Color").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            DMSectionHeader("Accent Color")
             LazyVGrid(columns: colorCols, spacing: 8) {
                 ForEach(CollectionAccentColor.allCases, id: \.self) { accent in
                     let active = newAccent == accent
                     Button { newAccent = accent } label: {
                         Circle().fill(accent.swiftUIColor).frame(width: 20, height: 20)
-                            .overlay(Circle().strokeBorder(Color.primary.opacity(active ? 0.85 : 0), lineWidth: 2).padding(-2))
+                            .overlay(Circle().strokeBorder(DMColor.ink.opacity(active ? 0.85 : 0), lineWidth: 2).padding(-2))
                             .overlay { if active { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white) } }
                     }
                     .buttonStyle(.plain).help(accent.displayName)
@@ -211,33 +203,32 @@ struct CollectionsManagerSheet: View {
 
             if let newFormError {
                 Label(newFormError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(DMColor.danger).fixedSize(horizontal: false, vertical: true)
             }
 
             HStack {
-                Button("Cancel") { showNewPopover = false }.controlSize(.small)
+                Button("Cancel") { showNewPopover = false }.buttonStyle(DMSecondaryButtonStyle())
                 Spacer()
                 Button("Create") { createNewCollection() }
-                    .controlSize(.small).buttonStyle(.borderedProminent)
+                    .buttonStyle(DMPrimaryButtonStyle())
                     .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .padding(.top, DMSpacing.xs)
         }
-        .padding(16).frame(width: 248)
+        .padding(DMSpacing.lg).frame(width: 248)
     }
 
     // MARK: Left column — Collections list
 
     private var collectionsListColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("COLLECTIONS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                Text("\(document.collections.count)").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+            DMSectionHeader(title: "Collections") {
+                Text("\(document.collections.count)").monospacedDigit().foregroundStyle(DMColor.inkFaint)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            Divider()
+            .padding(.horizontal, DMSpacing.md).padding(.vertical, DMSpacing.md - 2)
+            DMHairline()
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
+                LazyVStack(alignment: .leading, spacing: DMSpacing.xs) {
                     ForEach(document.collections) { col in
                         CollectionRowView(
                             collection: col,
@@ -249,10 +240,10 @@ struct CollectionsManagerSheet: View {
                         )
                     }
                 }
-                .padding(10)
+                .padding(DMSpacing.md - 2)
             }
         }
-        .background(Color.secondary.opacity(0.03))
+        .background(DMColor.surface)
     }
 
     // MARK: Right column — Membership editor
@@ -267,21 +258,21 @@ struct CollectionsManagerSheet: View {
             let tint = col.accentColor.swiftUIColor
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
+                HStack(spacing: DMSpacing.md - 2) {
                     Image(systemName: col.symbolName)
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(tint).frame(width: 28, height: 28)
-                        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(col.name).font(.headline).lineLimit(1)
-                        HStack(spacing: 6) {
+                        Text(col.name).font(.headline).foregroundStyle(DMColor.ink).lineLimit(1)
+                        HStack(spacing: DMSpacing.sm - 2) {
                             Text("\(col.gameIDs.count) of \(vm.library.count) game\(vm.library.count == 1 ? "" : "s")")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
                             if staleInCol > 0 {
-                                Text("· \(staleInCol) stale").font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(.orange)
+                                Text("· \(staleInCol) stale").font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(DMColor.warning)
                             }
                         }
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: DMSpacing.sm)
                     if !vm.library.isEmpty {
                         if addableCount > 0 {
                             Button("Select All Matching") { selectAllMatching(matching, in: col) }.controlSize(.small)
@@ -291,8 +282,8 @@ struct CollectionsManagerSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, 18).padding(.vertical, 12)
-                Divider()
+                .padding(.horizontal, DMSpacing.xl - 4).padding(.vertical, DMSpacing.md)
+                DMHairline()
 
                 if vm.library.isEmpty {
                     ContentUnavailableView("Your Library Is Empty", systemImage: "gamecontroller",
@@ -307,13 +298,13 @@ struct CollectionsManagerSheet: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 6) {
+                            LazyVStack(alignment: .leading, spacing: DMSpacing.sm - 2) {
                                 ForEach(matching) { entry in
                                     MembershipGameRow(entry: entry, isMember: memberIDs.contains(entry.id),
-                                                      accent: tint, onToggle: { toggleMembership(entry, in: col) })
+                                                      accent: DMColor.accent, onToggle: { toggleMembership(entry, in: col) })
                                 }
                             }
-                            .padding(.horizontal, 18).padding(.bottom, 14)
+                            .padding(.horizontal, DMSpacing.xl - 4).padding(.bottom, DMSpacing.lg)
                         }
                     }
                 }
@@ -326,46 +317,49 @@ struct CollectionsManagerSheet: View {
     }
 
     private func gameSearchBar(matchCount: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.callout)
+        HStack(spacing: DMSpacing.sm) {
+            Image(systemName: "magnifyingglass").foregroundStyle(DMColor.inkMuted).font(.callout)
             TextField("Search library games by title, API, or store…", text: $gameSearchText)
                 .textFieldStyle(.plain).font(.callout)
             if !gameSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("\(matchCount) of \(vm.library.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Button { gameSearchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                Text("\(matchCount) of \(vm.library.count)").font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
+                Button { gameSearchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DMColor.inkFaint) }
                     .buttonStyle(.plain).help("Clear search")
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.secondary.opacity(0.18)))
-        .padding(.horizontal, 18).padding(.vertical, 10)
+        .padding(.horizontal, DMSpacing.md - 2).padding(.vertical, DMSpacing.sm - 2)
+        .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous).strokeBorder(DMColor.hairline, lineWidth: 1))
+        .padding(.horizontal, DMSpacing.xl - 4).padding(.vertical, DMSpacing.md - 2)
     }
 
     // MARK: Status banner & footer
 
     private func statusBanner(_ banner: CollectionsStatus) -> some View {
-        let tint: Color = banner.isError ? .red : .green
-        return HStack(spacing: 8) {
-            Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(tint)
-            Text(banner.message).font(.callout).lineLimit(2)
-            Spacer(minLength: 8)
+        let tone: DMTone = banner.isError ? .danger : .success
+        return HStack(spacing: DMSpacing.sm) {
+            Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(tone.foreground)
+            Text(banner.message).font(.callout).foregroundStyle(DMColor.ink).lineLimit(2)
+            Spacer(minLength: DMSpacing.sm)
             Button { status = nil } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(.plain).foregroundStyle(DMColor.inkMuted).help("Dismiss status message")
         }
-        .padding(.horizontal, 22).padding(.vertical, 8).background(tint.opacity(0.10))
+        .padding(.horizontal, DMSpacing.xl - 4).padding(.vertical, DMSpacing.sm).background(tone.fill)
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc.text").font(.caption).foregroundStyle(.tertiary)
-            Text(LaunchDiagnostics.redactHome(manager.collectionsURL.path))
-                .font(.caption.monospaced()).foregroundStyle(.tertiary)
-                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-            Spacer(minLength: 12)
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+        DMSheetFooter {
+            HStack(spacing: DMSpacing.sm - 2) {
+                Image(systemName: "doc.text").font(.caption).foregroundStyle(DMColor.inkFaint)
+                Text(LaunchDiagnostics.redactHome(manager.collectionsURL.path))
+                    .font(.caption.monospaced()).foregroundStyle(DMColor.inkFaint)
+                    .truncationMode(.middle).textSelection(.enabled)
+            }
+        } trailing: {
+            Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
+                .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 22).padding(.vertical, 12)
     }
 
     // MARK: Actions
@@ -494,33 +488,31 @@ private struct CollectionRowView: View {
 
     var body: some View {
         let tint = collection.accentColor.swiftUIColor
-        let badgeTint: Color = staleCount > 0 ? .orange : (isSelected ? tint : .secondary)
+        let badgeTone: DMTone = staleCount > 0 ? .warning : (isSelected ? .accent : .neutral)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
 
-        HStack(spacing: 8) {
+        HStack(spacing: DMSpacing.sm) {
             Image(systemName: collection.symbolName)
                 .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(tint).frame(width: 22, height: 22)
-                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: DMRadius.xs + 1, style: .continuous))
             Text(collection.name)
-                .font(.callout.weight(isSelected ? .semibold : .regular)).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 4)
+                .font(.callout.weight(isSelected ? .semibold : .regular)).foregroundStyle(DMColor.ink)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: DMSpacing.xs)
             if isHovering || isSelected {
-                HStack(spacing: 4) {
+                HStack(spacing: DMSpacing.xs) {
                     Button(action: onRename) { Image(systemName: "pencil").font(.system(size: 10.5, weight: .medium)) }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Rename \(collection.name)")
+                        .buttonStyle(.plain).foregroundStyle(DMColor.inkMuted).help("Rename \(collection.name)")
                     Button(action: onDelete) { Image(systemName: "trash").font(.system(size: 10.5, weight: .medium)) }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Delete \(collection.name)")
+                        .buttonStyle(.plain).foregroundStyle(DMColor.inkMuted).help("Delete \(collection.name)")
                 }
             }
-            Text("\(collection.gameIDs.count)")
-                .font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(badgeTint)
-                .padding(.horizontal, 6.5).padding(.vertical, 2)
-                .background(badgeTint.opacity(0.14), in: Capsule())
+            DMPill(text: "\(collection.gameIDs.count)", tone: badgeTone, monospaced: true)
         }
-        .padding(.horizontal, 9).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? tint.opacity(0.13) : (isHovering ? Color.secondary.opacity(0.07) : .clear),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(isSelected ? tint.opacity(0.35) : .clear, lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, DMSpacing.sm + 1).padding(.vertical, DMSpacing.sm - 1).frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? DMColor.surfaceRaised : (isHovering ? DMColor.surface : .clear), in: shape)
+        .overlay(shape.strokeBorder(isSelected ? DMColor.hairlineStrong : .clear, lineWidth: 1))
+        .contentShape(shape)
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
         .contextMenu {
@@ -539,16 +531,17 @@ private struct MembershipGameRow: View {
 
     var body: some View {
         let badges = LauncherStyle.apiBadges(for: entry)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
         Button(action: onToggle) {
-            HStack(spacing: 10) {
+            HStack(spacing: DMSpacing.md - 2) {
                 Image(systemName: isMember ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(isMember ? accent : .secondary)
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(isMember ? accent : DMColor.inkFaint)
                 GameArtworkView(entry: entry, style: .icon, size: 28)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(entry.title).font(.callout.weight(.medium)).foregroundStyle(.primary).lineLimit(1).truncationMode(.tail)
+                    HStack(spacing: DMSpacing.sm - 2) {
+                        Text(entry.title).font(.callout.weight(.medium)).foregroundStyle(DMColor.ink).lineLimit(1).truncationMode(.tail)
                         if entry.isFavorite {
-                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow).help("Favorite")
+                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(DMColor.warning).help("Favorite")
                         }
                     }
                     if !badges.isEmpty || entry.storeSource != nil {
@@ -560,10 +553,10 @@ private struct MembershipGameRow: View {
                 }
                 Spacer(minLength: 4)
             }
-            .padding(.horizontal, 10).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
-            .background(isMember ? accent.opacity(0.08) : Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(isMember ? accent.opacity(0.32) : Color.secondary.opacity(0.14), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, DMSpacing.md - 2).padding(.vertical, DMSpacing.sm - 1).frame(maxWidth: .infinity, alignment: .leading)
+            .background(isMember ? accent.opacity(0.10) : DMColor.surface, in: shape)
+            .overlay(shape.strokeBorder(isMember ? accent.opacity(0.32) : DMColor.hairline, lineWidth: 1))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isMember ? .isSelected : [])

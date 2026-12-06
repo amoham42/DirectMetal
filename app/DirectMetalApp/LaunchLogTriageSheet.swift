@@ -101,26 +101,24 @@ struct LaunchLogTriageSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
-            Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
                 if showPastePanel {
                     pasteLogPanel
-                        .padding(.horizontal, 22)
-                        .padding(.top, 14)
+                        .padding(.horizontal, DMSpacing.xl - 4)
+                        .padding(.top, DMSpacing.lg)
                 }
 
                 if let error = errorMessage {
                     errorBanner(error)
-                        .padding(.horizontal, 22)
-                        .padding(.top, showPastePanel ? 0 : 14)
+                        .padding(.horizontal, DMSpacing.xl - 4)
+                        .padding(.top, showPastePanel ? 0 : DMSpacing.lg)
                 }
 
                 mainContent
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            Divider()
             footerBar
         }
         .frame(minWidth: 740, idealWidth: 840, minHeight: 540, idealHeight: 620)
@@ -144,35 +142,13 @@ struct LaunchLogTriageSheet: View {
     // MARK: Header & Footer
 
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Launch Log Crash Triage", systemImage: "stethoscope")
-                    .font(.title2.bold())
-                    .lineLimit(1)
-
-                if let source {
-                    HStack(spacing: 6) {
-                        Image(systemName: source.icon)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text(source.displayLabel)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                } else {
-                    Text("Open a Wine/DirectMetal .log file, paste log text, or drop a file anywhere in this window.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 10)
-
-            HStack(spacing: 8) {
+        DMSheetHeader(
+            title: "Launch Log Crash Triage",
+            subtitle: source?.displayLabel
+                ?? "Open a Wine/DirectMetal .log file, paste log text, or drop a file anywhere in this window.",
+            systemImage: "stethoscope"
+        ) {
+            HStack(spacing: DMSpacing.sm) {
                 Button {
                     openLogPanel()
                 } label: {
@@ -190,7 +166,7 @@ struct LaunchLogTriageSheet: View {
                 }
                 .controlSize(.small)
                 .buttonStyle(.bordered)
-                .tint(showPastePanel ? .accentColor : nil)
+                .tint(showPastePanel ? DMColor.accent : nil)
                 .help(showPastePanel ? "Collapse raw log paste panel" : "Paste raw Wine or DirectMetal log text to scan")
 
                 if hasLoadedLog {
@@ -204,22 +180,24 @@ struct LaunchLogTriageSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 14)
+    }
+
+    private var footerStatusText: String {
+        if isScanning { return "Scanning…" }
+        guard let analysis else { return "Home paths are redacted in every exported report." }
+        let count = analysis.findings.count
+        let findings = "\(count.formatted()) finding\(count == 1 ? "" : "s")"
+        return "\(findings) · \(analysis.totalLines.formatted()) lines scanned"
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Button {
-                copyMarkdownReport()
-            } label: {
-                Label(
-                    copiedMarkdown ? "Copied!" : "Copy Markdown Report",
-                    systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc"
-                )
-            }
-            .disabled(analysis == nil || isScanning)
-            .help("Copy a GitHub-issue-ready Markdown crash triage report with home paths redacted")
+        DMSheetFooter {
+            Text(footerStatusText)
+                .monospacedDigit()
+        } trailing: {
+            Button("Done") { dismiss() }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .keyboardShortcut(.cancelAction)
 
             Button {
                 copyPlainTextReport()
@@ -229,107 +207,98 @@ struct LaunchLogTriageSheet: View {
                     systemImage: copiedPlainText ? "checkmark" : "doc.plaintext"
                 )
             }
+            .buttonStyle(DMSecondaryButtonStyle())
             .disabled(analysis == nil || isScanning)
             .help("Copy a plain-text crash triage report with home paths redacted")
 
-            Spacer(minLength: 12)
-
-            Button("Done") { dismiss() }
-                .keyboardShortcut(.cancelAction)
+            Button {
+                copyMarkdownReport()
+            } label: {
+                Label(
+                    copiedMarkdown ? "Copied!" : "Copy Markdown Report",
+                    systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc"
+                )
+            }
+            .buttonStyle(DMPrimaryButtonStyle())
+            .disabled(analysis == nil || isScanning)
+            .help("Copy a GitHub-issue-ready Markdown crash triage report with home paths redacted")
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
     }
 
     // MARK: Paste Panel & Error Banner
 
+    private var pastedLineCountCaption: String? {
+        guard !pastedLogText.isEmpty else { return nil }
+        let lineCount = pastedLogText.split(
+            omittingEmptySubsequences: false,
+            whereSeparator: \.isNewline
+        ).count
+        return "\(lineCount.formatted()) line\(lineCount == 1 ? "" : "s")"
+    }
+
     private var pasteLogPanel: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Label("Raw Log Input", systemImage: "text.alignleft")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    if !pastedLogText.isEmpty {
-                        let lineCount = pastedLogText.split(
-                            omittingEmptySubsequences: false,
-                            whereSeparator: \.isNewline
-                        ).count
-                        Text("\(lineCount) line\(lineCount == 1 ? "" : "s")")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Button {
-                        pasteFromClipboard()
-                    } label: {
-                        Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
-                    }
-                    .controlSize(.small)
-                    .help("Replace the editor contents with plain text from the clipboard")
-
-                    Button {
-                        scanPastedText(pastedLogText, title: nil)
-                    } label: {
-                        Label("Scan Pasted Log", systemImage: "magnifyingglass")
-                    }
-                    .controlSize(.small)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(pastedLogText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isScanning)
-                    .help("Analyze the pasted log text for crashes, missing DLLs, and GPU/sandbox issues")
+        DMSection(title: "Raw Log Input", systemImage: "text.alignleft", caption: pastedLineCountCaption) {
+            HStack(spacing: DMSpacing.sm) {
+                Button {
+                    pasteFromClipboard()
+                } label: {
+                    Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
                 }
+                .controlSize(.small)
+                .help("Replace the editor contents with plain text from the clipboard")
 
+                Button {
+                    scanPastedText(pastedLogText, title: nil)
+                } label: {
+                    Label("Scan Pasted Log", systemImage: "magnifyingglass")
+                }
+                .controlSize(.small)
+                .buttonStyle(.borderedProminent)
+                .tint(DMColor.accent)
+                .disabled(pastedLogText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isScanning)
+                .help("Analyze the pasted log text for crashes, missing DLLs, and GPU/sandbox issues")
+            }
+        } content: {
+            DMCard(padding: DMSpacing.xs) {
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $pastedLogText)
                         .font(.system(.caption, design: .monospaced))
                         .scrollContentBackground(.hidden)
-                        .padding(6)
+                        .padding(DMSpacing.xs + 2)
                         .frame(minHeight: 108, maxHeight: 136)
-                        .background(
-                            Color.secondary.opacity(0.07),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(Color.secondary.opacity(0.20))
-                        )
 
                     if pastedLogText.isEmpty {
                         Text("Paste Wine, DXVK, Mullion, or DirectMetal launch log output here…")
                             .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
                             .padding(.horizontal, 11)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 6)
                             .allowsHitTesting(false)
                     }
                 }
             }
-            .padding(4)
         }
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: DMSpacing.md - 2) {
             Image(systemName: "exclamationmark.octagon.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(DMColor.danger)
                 .font(.callout)
                 .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Unable to Scan Launch Log")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.red)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DMColor.danger)
                 Text(message)
-                    .font(.callout)
-                    .foregroundStyle(.primary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.ink)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: DMSpacing.sm)
 
             Button {
                 withAnimation(.snappy(duration: 0.2)) {
@@ -340,18 +309,15 @@ struct LaunchLogTriageSheet: View {
                     .font(.caption.weight(.semibold))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DMColor.inkMuted)
             .help("Dismiss error banner")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(
-            Color.red.opacity(0.11),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-        )
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.md - 2)
+        .background(DMTone.danger.fill, in: RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(Color.red.opacity(0.30))
+            RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+                .strokeBorder(DMTone.danger.stroke)
         )
     }
 
@@ -360,25 +326,25 @@ struct LaunchLogTriageSheet: View {
     @ViewBuilder
     private var mainContent: some View {
         if isScanning {
-            VStack(spacing: 12) {
+            VStack(spacing: DMSpacing.md) {
                 ProgressView("Scanning launch log…")
                     .controlSize(.regular)
                 if let source {
                     Text(source.displayLabel)
                         .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DMColor.inkMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: 540)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(24)
+            .padding(DMSpacing.xl)
         } else if let currentAnalysis = analysis {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
                 LaunchLogOverviewKPIStrip(analysis: currentAnalysis)
-                    .padding(.horizontal, 22)
-                    .padding(.top, (showPastePanel || errorMessage != nil) ? 0 : 14)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, (showPastePanel || errorMessage != nil) ? 0 : DMSpacing.lg)
 
                 if !currentAnalysis.findings.isEmpty {
                     LaunchLogFilterBar(
@@ -393,7 +359,7 @@ struct LaunchLogTriageSheet: View {
                         categoryCount: categoryCount,
                         onResetFilters: resetFilters
                     )
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, DMSpacing.xl - 4)
                 }
 
                 findingsListArea(currentAnalysis)
@@ -405,28 +371,28 @@ struct LaunchLogTriageSheet: View {
     }
 
     private var emptyWelcomeState: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DMSpacing.lg - 2) {
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 38))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 38, weight: .light))
+                .foregroundStyle(DMColor.inkFaint)
 
-            VStack(spacing: 5) {
+            VStack(spacing: DMSpacing.xs + 1) {
                 Text("Inspect a DirectMetal Launch Log")
-                    .font(.headline)
+                    .font(.system(size: 15, weight: .semibold))
                 Text("Drag and drop any Wine, Mullion, or DirectMetal .log file here to classify crashes, missing DLLs, anti-cheat blocks, Seatbelt sandbox denials, GPU OOM, and shader errors.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 480)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: DMSpacing.md - 2) {
                 Button {
                     openLogPanel()
                 } label: {
                     Label("Open Log…", systemImage: "folder")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(DMPrimaryButtonStyle())
 
                 Button {
                     withAnimation(.snappy(duration: 0.2)) {
@@ -435,9 +401,9 @@ struct LaunchLogTriageSheet: View {
                 } label: {
                     Label("Paste Log Text", systemImage: "doc.on.clipboard")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(DMSecondaryButtonStyle())
             }
-            .padding(.top, 2)
+            .padding(.top, DMSpacing.xxs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(28)
@@ -448,31 +414,32 @@ struct LaunchLogTriageSheet: View {
     @ViewBuilder
     private func findingsListArea(_ currentAnalysis: LaunchLogAnalysis) -> some View {
         if currentAnalysis.findings.isEmpty {
-            VStack(spacing: 10) {
+            VStack(spacing: DMSpacing.md - 2) {
                 Image(systemName: "checkmark.seal.fill")
                     .font(.system(size: 38))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(DMColor.success)
 
                 Text("No errors or compatibility warnings detected in this log")
-                    .font(.headline)
+                    .font(.system(size: 15, weight: .semibold))
 
                 Text(currentAnalysis.summary)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.inkMuted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(24)
+            .padding(DMSpacing.xl)
         } else if filteredFindings.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: DMSpacing.sm) {
                 Image(systemName: "line.3.horizontal.decrease.circle")
-                    .font(.system(size: 32))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 32, weight: .light))
+                    .foregroundStyle(DMColor.inkFaint)
 
                 Text("No findings match the current filters")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
 
                 Button("Reset Filters") {
                     resetFilters()
@@ -481,16 +448,16 @@ struct LaunchLogTriageSheet: View {
                 .controlSize(.small)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(24)
+            .padding(DMSpacing.xl)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: DMSpacing.md - 2) {
                     ForEach(filteredFindings) { finding in
                         LaunchLogFindingCard(finding: finding)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 16)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.bottom, DMSpacing.lg)
             }
         }
     }
@@ -498,23 +465,24 @@ struct LaunchLogTriageSheet: View {
     // MARK: Drag-and-Drop Overlay
 
     private var dropHighlightOverlay: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Color.accentColor.opacity(0.08))
+        RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous)
+            .fill(DMColor.accentSurface)
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous)
                     .strokeBorder(
-                        Color.accentColor,
-                        style: StrokeStyle(lineWidth: 2.5, dash: [8, 5])
+                        DMColor.accent,
+                        style: StrokeStyle(lineWidth: 2, dash: [8, 5])
                     )
             )
             .overlay(
                 Label("Drop Launch Log to Scan", systemImage: "arrow.down.doc.fill")
-                    .font(.title3.bold())
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, DMSpacing.lg)
+                    .padding(.vertical, DMSpacing.md - 2)
                     .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(DMColor.hairline))
             )
-            .padding(10)
+            .padding(DMSpacing.md - 2)
             .allowsHitTesting(false)
     }
 

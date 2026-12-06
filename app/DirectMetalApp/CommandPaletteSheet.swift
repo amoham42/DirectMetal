@@ -47,7 +47,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Scan Game Library",
             subtitle: "Discover games in prefixes, Steam libraries & folders",
             systemImage: "arrow.clockwise",
-            tint: .blue,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘R",
             keywords: ["scan", "refresh", "rescan", "discover", "steam", "gog", "epic", "library"],
             presentsModal: false
@@ -58,7 +58,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Add Windows .exe or Folder…",
             subtitle: "Import a Windows executable or scan a game directory",
             systemImage: "plus.circle",
-            tint: .green,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘O",
             keywords: ["add", "exe", "folder", "import", "install", "open", "windows", "game"],
             presentsModal: true
@@ -69,7 +69,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "System Health, Cache & Benchmark…",
             subtitle: "Diagnostics, shader cache maintenance & Metal GPU benchmark",
             systemImage: "stethoscope",
-            tint: .teal,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘D",
             keywords: ["health", "diagnostics", "doctor", "shader", "cache", "benchmark", "gpu", "metal"],
             presentsModal: true
@@ -80,7 +80,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "APFS Prefixes & Storage…",
             subtitle: "Inspect, reset, or delete Copy-on-Write Wine prefixes",
             systemImage: "externaldrive.badge.timemachine",
-            tint: .indigo,
+            tint: DMColor.inkMuted,
             shortcutHint: "⇧⌘P",
             keywords: ["apfs", "prefix", "prefixes", "storage", "wine", "cow", "disk", "reset"],
             presentsModal: true
@@ -91,7 +91,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Controller Remapping & Deadzones…",
             subtitle: "Remap buttons, tune stick deadzones, haptics & live input tester",
             systemImage: "gamecontroller",
-            tint: .purple,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘,",
             keywords: ["controller", "gamepad", "remap", "deadzone", "xbox", "dualsense", "haptics", "input"],
             presentsModal: true
@@ -102,7 +102,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Launch History…",
             subtitle: "Review recent game sessions, exit codes, durations & copy reports",
             systemImage: "clock.arrow.circlepath",
-            tint: .indigo,
+            tint: DMColor.inkMuted,
             shortcutHint: "⇧⌘H",
             keywords: ["history", "launches", "log", "sessions", "recent", "exit", "crash"],
             presentsModal: true
@@ -113,7 +113,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Community Game Profiles…",
             subtitle: "Browse 100+ verified & community presets and apply to the selected game",
             systemImage: "sparkles.rectangle.stack",
-            tint: .purple,
+            tint: DMColor.inkMuted,
             shortcutHint: "⇧⌘B",
             keywords: ["profiles", "presets", "community", "games", "settings", "database", "apply"],
             presentsModal: true
@@ -124,7 +124,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Customize Metal Performance HUD…",
             subtitle: "Configure FPS overlay layout, corner alignment, scale & opacity",
             systemImage: "gauge.with.dots.needle.67percent",
-            tint: .green,
+            tint: DMColor.inkMuted,
             shortcutHint: "⇧⌘M",
             keywords: ["hud", "metal", "fps", "overlay", "graph", "alignment", "scale", "opacity", "telemetry"],
             presentsModal: true
@@ -135,7 +135,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Diagnose Launch Log…",
             subtitle: "Scan a Wine/DirectX/Metal log file or pasted crash output for fixes",
             systemImage: "stethoscope",
-            tint: .red,
+            tint: DMColor.inkMuted,
             shortcutHint: "⇧⌘L",
             keywords: ["log", "crash", "triage", "diagnose", "error", "dll", "anticheat", "wine", "debug"],
             presentsModal: true
@@ -146,7 +146,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Check for Updates…",
             subtitle: "Check DirectMetal app & MetalSharp-Wine runtime releases",
             systemImage: "arrow.down.circle",
-            tint: .orange,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘U",
             keywords: ["update", "updates", "upgrade", "release", "runtime", "version", "github"],
             presentsModal: true
@@ -157,7 +157,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Switch to Poster Gallery",
             subtitle: "Browse your game library in the visual poster grid",
             systemImage: "square.grid.2x2",
-            tint: .pink,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘2",
             keywords: ["gallery", "poster", "grid", "covers", "artwork", "view"],
             presentsModal: false
@@ -168,7 +168,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Switch to Detail Inspector",
             subtitle: "Inspect per-game settings, engine options & launch diagnostics",
             systemImage: "sidebar.left",
-            tint: .cyan,
+            tint: DMColor.inkMuted,
             shortcutHint: "⌘1",
             keywords: ["detail", "inspector", "sidebar", "settings", "list", "view"],
             presentsModal: false
@@ -179,7 +179,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Export Library Backup…",
             subtitle: "Save a portable JSON snapshot of games & controller profiles",
             systemImage: "square.and.arrow.up",
-            tint: .mint,
+            tint: DMColor.inkMuted,
             shortcutHint: nil,
             keywords: ["export", "backup", "json", "save", "snapshot", "settings"],
             presentsModal: true
@@ -190,7 +190,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Import Library Backup…",
             subtitle: "Restore games & controller profiles from a JSON backup",
             systemImage: "square.and.arrow.down",
-            tint: .mint,
+            tint: DMColor.inkMuted,
             shortcutHint: nil,
             keywords: ["import", "backup", "restore", "json", "load", "settings"],
             presentsModal: true
@@ -201,7 +201,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Export Diagnostics Support Bundle…",
             subtitle: "Create a privacy-redacted .tar.gz archive for GitHub bug reports",
             systemImage: "doc.zipper",
-            tint: .teal,
+            tint: DMColor.inkMuted,
             shortcutHint: nil,
             keywords: ["support", "bundle", "diagnostics", "bug", "report", "logs", "export", "redact"],
             presentsModal: true
@@ -212,7 +212,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Library Playtime & Stability Report…",
             subtitle: "Preview and export privacy-safe Markdown or CSV playtime & stability tables",
             systemImage: "tablecells",
-            tint: .indigo,
+            tint: DMColor.inkMuted,
             shortcutHint: nil,
             keywords: ["report", "csv", "markdown", "playtime", "stability", "export", "table", "stats"],
             presentsModal: true
@@ -223,7 +223,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Manage Game Collections…",
             subtitle: "Create, rename, and organize games into custom named collections & tags",
             systemImage: "folder.badge.plus",
-            tint: .purple,
+            tint: DMColor.inkMuted,
             shortcutHint: "⇧⌘C",
             keywords: ["collections", "tags", "folders", "organize", "groups", "backlog", "rpg"],
             presentsModal: true
@@ -234,7 +234,7 @@ private struct PaletteQuickAction: Identifiable {
             title: "Browse Save Backup Archives…",
             subtitle: "Inspect, SHA-256 verify, and restore saved Windows game data (.dmsaves.tar.gz)",
             systemImage: "externaldrive.badge.checkmark",
-            tint: .teal,
+            tint: DMColor.inkMuted,
             shortcutHint: nil,
             keywords: ["saves", "backup", "restore", "archive", "sha256", "verify", "dmsaves", "prefix"],
             presentsModal: true
@@ -359,9 +359,8 @@ struct CommandPaletteSheet: View {
 
         VStack(spacing: 0) {
             searchHeader
-            Divider()
+            DMHairline()
             resultsBody(items: items, activeID: activeID)
-            Divider()
             footerBar(resultCount: items.count)
         }
         .frame(width: 580, height: 420)
@@ -397,10 +396,10 @@ struct CommandPaletteSheet: View {
     // MARK: - Search header
 
     private var searchHeader: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DMSpacing.sm + 2) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(DMColor.inkMuted)
 
             TextField("Jump to game, launch, or run action…", text: $query)
                 .textFieldStyle(.plain)
@@ -433,7 +432,7 @@ struct CommandPaletteSheet: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DMColor.inkFaint)
                 }
                 .buttonStyle(.plain)
                 .help("Clear search")
@@ -442,8 +441,15 @@ struct CommandPaletteSheet: View {
                 keycapBadge("⌘K")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.sm + 2)
+        .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+                .strokeBorder(searchFocused ? DMColor.accent.opacity(0.55) : DMColor.hairline, lineWidth: 1)
+        )
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.md)
     }
 
     // MARK: - Results list
@@ -451,28 +457,27 @@ struct CommandPaletteSheet: View {
     @ViewBuilder
     private func resultsBody(items: [PaletteItem], activeID: String?) -> some View {
         if items.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: DMSpacing.sm) {
                 Spacer()
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No matches for “\(trimmedQuery)”")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DMColor.inkMuted)
                 Text("Try a game title, API badge (DX12, DX11, MetalFX), or launcher action.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkFaint)
                 Button("Clear Search") {
                     query = ""
                     searchFocused = true
                 }
-                .buttonStyle(.link)
-                .font(.callout)
-                .padding(.top, 2)
+                .buttonStyle(DMSecondaryButtonStyle())
+                .padding(.top, DMSpacing.xs)
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, DMSpacing.xl)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -499,8 +504,8 @@ struct CommandPaletteSheet: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, DMSpacing.sm + 2)
+                    .padding(.vertical, DMSpacing.sm)
                 }
                 .onChange(of: selectedItemID) { _, newID in
                     guard let newID else { return }
@@ -513,13 +518,10 @@ struct CommandPaletteSheet: View {
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-            .foregroundStyle(.secondary)
-            .textCase(.uppercase)
-            .padding(.horizontal, 10)
-            .padding(.top, 6)
-            .padding(.bottom, 3)
+        DMSectionHeader(title)
+            .padding(.horizontal, DMSpacing.sm)
+            .padding(.top, DMSpacing.sm)
+            .padding(.bottom, DMSpacing.xs)
     }
 
     @ViewBuilder
@@ -536,13 +538,14 @@ struct CommandPaletteSheet: View {
         let isRunningThis = vm.runningGameID == entry.id
         let playable = canLaunchGames
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: DMSpacing.sm + 2) {
             GameArtworkView(entry: entry, style: .icon, size: 30)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(entry.title)
-                        .font(.system(.body, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
                         .lineLimit(1)
                     StorePill(source: entry.storeSource, gameID: entry.storeGameID)
                     ForEach(LauncherStyle.apiBadges(for: entry).prefix(3)) { badge in
@@ -553,40 +556,42 @@ struct CommandPaletteSheet: View {
                 HStack(spacing: 5) {
                     if isRunningThis {
                         Text("Running · Inspect")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DMColor.warning)
                     } else if playable {
                         Text("Inspect · ⌘↩ Play")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DMColor.inkMuted)
                     } else {
                         Text(vm.runtimePaths == nil ? "Inspect · Runtime missing" : "Inspect")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DMColor.inkMuted)
                     }
 
                     if entry.lastPlayedUtc != nil {
                         Text("· \(LauncherStyle.lastPlayedText(entry.lastPlayedUtc))")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
+                            .monospacedDigit()
                             .lineLimit(1)
                     }
                 }
-                .font(.caption)
+                .font(DMFont.rowCaption)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: DMSpacing.sm)
 
             if isRunningThis {
                 ProgressView()
                     .controlSize(.small)
-                    .padding(.trailing, 4)
+                    .padding(.trailing, DMSpacing.xs)
             } else {
                 Button {
                     launchGame(entry)
                 } label: {
                     Label("Play", systemImage: "play.fill")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .foregroundStyle(.white)
-                        .background(Color.accentColor, in: Capsule())
+                        .foregroundStyle(DMColor.accent)
+                        .background(DMColor.accentSurface, in: Capsule(style: .continuous))
+                        .overlay(Capsule(style: .continuous).strokeBorder(DMColor.accent.opacity(0.28), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(!playable)
@@ -594,10 +599,10 @@ struct CommandPaletteSheet: View {
                 .help(playable ? "Launch \(entry.title) (⌘↩)" : (vm.runtimePaths == nil ? "Runtime not installed" : "Another game is already running"))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, DMSpacing.sm + 2)
+        .padding(.vertical, DMSpacing.sm - 1)
         .background(rowBackground(isSelected: isSelected, isHovered: isHovered))
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
         .onTapGesture {
             selectGame(entry)
         }
@@ -615,51 +620,46 @@ struct CommandPaletteSheet: View {
             }
         }()
         let isBusy = action.kind == .scanLibrary && vm.isScanning
+        let tileShape = RoundedRectangle(cornerRadius: DMRadius.sm + 1, style: .continuous)
 
-        return HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(action.tint.opacity(0.14))
-                    .frame(width: 30, height: 30)
-                Image(systemName: action.systemImage)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(action.tint)
-            }
+        return HStack(spacing: DMSpacing.sm + 2) {
+            Image(systemName: action.systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isSelected ? DMColor.accent : action.tint)
+                .frame(width: 30, height: 30)
+                .background(isSelected ? DMColor.accentSurface : DMColor.surfaceRaised, in: tileShape)
+                .overlay(tileShape.strokeBorder(isSelected ? DMColor.accent.opacity(0.28) : DMColor.hairline, lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(action.title)
-                        .font(.system(.body, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(DMColor.ink)
                         .lineLimit(1)
                     if isCurrentView {
-                        Text("Active")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .foregroundStyle(.secondary)
-                            .background(Color.secondary.opacity(0.14), in: Capsule())
+                        DMPill(text: "Active", tone: .accent)
                     }
                 }
                 Text(action.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: DMSpacing.sm)
 
             if isBusy {
                 ProgressView()
                     .controlSize(.small)
-                    .padding(.trailing, 4)
+                    .padding(.trailing, DMSpacing.xs)
             } else if let shortcut = action.shortcutHint {
                 keycapBadge(shortcut)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, DMSpacing.sm + 2)
+        .padding(.vertical, DMSpacing.sm - 1)
         .background(rowBackground(isSelected: isSelected, isHovered: isHovered))
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
         .onTapGesture {
             performAction(action)
         }
@@ -670,58 +670,41 @@ struct CommandPaletteSheet: View {
 
     @ViewBuilder
     private func rowBackground(isSelected: Bool, isHovered: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
         if isSelected {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.accentColor.opacity(0.16))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1)
-                )
+            shape
+                .fill(DMColor.accentSurface)
+                .overlay(shape.strokeBorder(DMColor.accent.opacity(0.32), lineWidth: 1))
         } else if isHovered {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.055))
+            shape.fill(DMColor.surfaceRaised)
         } else {
             Color.clear
         }
     }
 
     private func keycapBadge(_ label: String) -> some View {
-        Text(label)
-            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Color.secondary.opacity(0.22), lineWidth: 0.5)
-            )
+        DMPill(text: label, monospaced: true)
     }
 
     // MARK: - Footer bar
 
     private func footerBar(resultCount: Int) -> some View {
-        HStack(spacing: 10) {
+        DMSheetFooter {
             Text("↑↓ Navigate · ↩ Open · Esc Close")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
+        } trailing: {
             if selectedItem?.isGame == true && canLaunchGames {
                 Text("⌘↩ Play")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Color.accentColor)
+                    .font(DMFont.rowCaption.weight(.medium))
+                    .foregroundStyle(DMColor.accent)
                 Text("·")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkFaint)
             }
             Text("\(resultCount) item\(resultCount == 1 ? "" : "s")")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+                .font(DMFont.rowCaption)
+                .foregroundStyle(DMColor.inkFaint)
                 .monospacedDigit()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.bar)
     }
 
     // MARK: - Navigation & execution

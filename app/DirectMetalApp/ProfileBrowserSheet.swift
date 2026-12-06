@@ -18,9 +18,9 @@ private enum ProfileStatusFilter: String, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
-        case .all: return .accentColor
-        case .verified: return .green
-        case .presets: return .orange
+        case .all: return DMColor.inkMuted
+        case .verified: return DMColor.success
+        case .presets: return DMColor.inkMuted
         }
     }
 
@@ -42,9 +42,13 @@ private enum ProfileDisplayFormat {
     }
 
     static func perfTint(_ profile: PerfProfile) -> Color {
+        perfTone(profile).foreground
+    }
+
+    static func perfTone(_ profile: PerfProfile) -> DMTone {
         switch profile {
-        case .balanced: return .blue
-        case .ultra: return .purple
+        case .balanced: return .neutral
+        case .ultra: return .accent
         }
     }
 
@@ -160,26 +164,24 @@ struct ProfileBrowserSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleBar
-            Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
                 summaryHeader
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, DMSpacing.lg)
 
                 if let banner = appliedBannerMessage {
                     appliedBannerView(banner)
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, DMSpacing.xl - 4)
                 }
 
                 searchAndFilterSection
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, DMSpacing.xl - 4)
 
                 contentArea
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Divider()
             footerBar
         }
         .frame(minWidth: 700, idealWidth: 780, minHeight: 500, idealHeight: 580)
@@ -191,111 +193,112 @@ struct ProfileBrowserSheet: View {
     // MARK: Title & footer
 
     private var titleBar: some View {
-        HStack(spacing: 12) {
-            Label("Community Game Profiles", systemImage: "books.vertical")
-                .font(.title2.bold())
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-
+        DMSheetHeader(
+            title: "Community Game Profiles",
+            subtitle: "Verified and community presets you can apply to any game in your library",
+            systemImage: "books.vertical"
+        ) {
             if let selected = vm.selectedEntry {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: "gamecontroller.fill")
-                        .font(.caption2)
+                        .font(.system(size: 9, weight: .semibold))
                     Text("Selected: \(selected.title)")
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3.5)
-                .background(Color.secondary.opacity(0.10), in: Capsule())
+                .font(DMFont.pill)
+                .foregroundStyle(DMTone.neutral.foreground)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2.5)
+                .background(DMTone.neutral.fill, in: RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous)
+                        .strokeBorder(DMTone.neutral.stroke, lineWidth: 1)
+                )
                 .frame(maxWidth: 260, alignment: .trailing)
                 .help("Applying a profile updates settings for \(selected.title)")
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
     }
 
     private var footerBar: some View {
         let supportRoot = GameLibraryManager.defaultSupportRoot()
-        return HStack(spacing: 10) {
-            Button {
-                openCustomOverlayFolder()
-            } label: {
-                Label("Open Custom Overlay Folder", systemImage: "folder")
+        return DMSheetFooter {
+            HStack(spacing: DMSpacing.sm + 2) {
+                Button {
+                    openCustomOverlayFolder()
+                } label: {
+                    Label("Open Custom Overlay Folder", systemImage: "folder")
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .help("Reveal \(LaunchDiagnostics.redactHome(supportRoot.path)) in Finder to add or edit game_profiles.json")
+
+                Text(LaunchDiagnostics.redactHome(supportRoot.path))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(DMColor.inkFaint)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
             }
-            .help("Reveal \(LaunchDiagnostics.redactHome(supportRoot.path)) in Finder to add or edit game_profiles.json")
-
-            Text(LaunchDiagnostics.redactHome(supportRoot.path))
-                .font(.caption.monospaced())
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
-
-            Spacer(minLength: 12)
-
+        } trailing: {
             Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
     }
 
     // MARK: Summary header, banner & filters
 
     private var summaryHeader: some View {
-        GroupBox {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+        DMCard(padding: DMSpacing.md + 2) {
+            HStack(alignment: .center, spacing: DMSpacing.md + 2) {
+                VStack(alignment: .leading, spacing: DMSpacing.xs + 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
                         Text("\(profiles.count) profile\(profiles.count == 1 ? "" : "s")")
-                            .font(.title3.bold().monospacedDigit())
+                            .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(DMColor.ink)
 
                         Text("·")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
 
                         Label("\(verifiedCount) hardware verified", systemImage: "checkmark.seal.fill")
-                            .font(.callout.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.green)
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(DMColor.success)
 
                         Text("·")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
 
                         Label("\(presetCount) community preset\(presetCount == 1 ? "" : "s")", systemImage: "sparkles")
-                            .font(.callout.weight(.medium).monospacedDigit())
-                            .foregroundStyle(.orange)
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(DMColor.inkMuted)
                     }
 
                     HStack(spacing: 6) {
                         Text("Source:")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
                         Text(LaunchDiagnostics.redactHome(registry.source))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DMColor.inkMuted)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .textSelection(.enabled)
                     }
-                    .font(.caption.monospaced())
+                    .font(.system(size: 11, design: .monospaced))
 
                     if let overlay = registry.userOverlay {
                         HStack(spacing: 6) {
                             Text("User overlay:")
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(DMColor.inkFaint)
                             Text(LaunchDiagnostics.redactHome(overlay))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(DMColor.ink)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
                         }
-                        .font(.caption.monospaced())
+                        .font(.system(size: 11, design: .monospaced))
                     }
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
 
                 Button {
                     let report = vm.syncLibraryProfiles(registry: registry, overwriteCustomized: false)
@@ -310,7 +313,8 @@ struct ProfileBrowserSheet: View {
                     Label("Sync Library", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .controlSize(.small)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
+                .tint(DMColor.accent)
                 .disabled(isLoading || vm.library.isEmpty)
                 .help("Apply newly matched community profiles across your library without overwriting customized games")
 
@@ -327,115 +331,110 @@ struct ProfileBrowserSheet: View {
                     }
                 }
                 .controlSize(.small)
+                .buttonStyle(.bordered)
                 .disabled(isLoading)
                 .help("Reload bundled and user-overlay game profiles from disk")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
         }
     }
 
     private func appliedBannerView(_ message: String) -> some View {
-        HStack(spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+        return HStack(spacing: DMSpacing.sm) {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(DMColor.success)
             Text(message)
-                .font(.callout)
+                .font(DMFont.rowLabel)
+                .foregroundStyle(DMColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+            Spacer(minLength: DMSpacing.sm)
             Button {
                 withAnimation(.snappy(duration: 0.2)) {
                     appliedBannerMessage = nil
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DMColor.inkMuted)
             .help("Dismiss status message")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            Color.green.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.green.opacity(0.30))
-        )
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.sm)
+        .background(DMTone.success.fill, in: shape)
+        .overlay(shape.strokeBorder(DMTone.success.stroke, lineWidth: 1))
     }
 
     private var searchAndFilterSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: DMSpacing.sm + 2) {
+            HStack(spacing: DMSpacing.sm) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .font(.system(size: 12, weight: .medium))
                 TextField("Search title, ID, engine, notes, storefront, or .exe…", text: $searchText)
                     .textFieldStyle(.plain)
-                    .font(.callout)
+                    .font(DMFont.rowLabel)
                 if isFiltering {
                     Text("\(filteredProfiles.count) of \(profiles.count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowCaption.monospacedDigit())
+                        .foregroundStyle(DMColor.inkMuted)
                 }
                 if !searchText.isEmpty {
                     Button {
                         searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DMColor.inkFaint)
                     }
                     .buttonStyle(.plain)
                     .help("Clear search")
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, DMSpacing.sm + 2)
+            .padding(.vertical, DMSpacing.sm - 1)
+            .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.secondary.opacity(0.18))
+                RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
+                    .strokeBorder(DMColor.hairline, lineWidth: 1)
             )
 
-            HStack(spacing: 8) {
+            HStack(spacing: DMSpacing.sm) {
                 HStack(spacing: 6) {
                     ForEach(ProfileStatusFilter.allCases) { filter in
                         let count = statusCount(filter)
                         let selected = statusFilter == filter
+                        let tone: DMTone = selected ? .accent : .neutral
+                        let shape = Capsule(style: .continuous)
                         Button {
                             statusFilter = filter
                         } label: {
                             HStack(spacing: 4) {
                                 Text(filter.rawValue)
-                                    .font(.caption.weight(.semibold))
+                                    .font(.system(size: 11, weight: .semibold))
                                 Text("\(count)")
-                                    .font(.caption2.weight(.medium).monospacedDigit())
-                                    .opacity(selected ? 0.9 : 0.75)
+                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(selected ? DMColor.accent : filter.tint)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .foregroundStyle(selected ? Color.white : (count == 0 ? Color.secondary : filter.tint))
-                            .background(
-                                selected ? filter.tint : filter.tint.opacity(count == 0 ? 0.06 : 0.13),
-                                in: Capsule()
-                            )
-                            .contentShape(Capsule())
+                            .padding(.horizontal, DMSpacing.sm + 2)
+                            .padding(.vertical, DMSpacing.xs + 1)
+                            .foregroundStyle(selected ? DMColor.accent : (count == 0 ? DMColor.inkFaint : DMColor.ink))
+                            .background(tone.fill, in: shape)
+                            .overlay(shape.strokeBorder(selected ? DMColor.accent.opacity(0.32) : DMColor.hairline, lineWidth: 1))
+                            .contentShape(shape)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
 
                 if !availableEngines.isEmpty {
                     HStack(spacing: 6) {
                         Text("Engine")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.inkMuted)
                         Picker("Engine", selection: $selectedEngine) {
                             Text("All Engines").tag("")
                             Divider()
@@ -455,8 +454,10 @@ struct ProfileBrowserSheet: View {
                     Button("Clear") {
                         clearFilters()
                     }
-                    .buttonStyle(.link)
-                    .font(.caption)
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .tint(DMColor.accent)
+                    .font(DMFont.rowCaption)
                     .help("Reset search, status, and engine filters")
                 }
             }
@@ -468,40 +469,41 @@ struct ProfileBrowserSheet: View {
     @ViewBuilder
     private var contentArea: some View {
         if profiles.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: DMSpacing.sm) {
                 Image(systemName: "books.vertical")
-                    .font(.system(size: 34))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No Community Profiles Loaded")
-                    .font(.headline)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DMColor.ink)
                 Text("DirectMetal could not find any valid profiles in the bundled catalog or your custom overlay file.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if filteredProfiles.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: DMSpacing.sm) {
                 Image(systemName: "line.3.horizontal.decrease.circle")
-                    .font(.system(size: 30))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No profiles match the current filter")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                 if isFiltering {
                     Button("Clear Filters") {
                         clearFilters()
                     }
-                    .buttonStyle(.link)
-                    .font(.callout)
+                    .buttonStyle(DMSecondaryButtonStyle())
+                    .padding(.top, DMSpacing.xs)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let selected = vm.selectedEntry
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: DMSpacing.sm + 2) {
                     ForEach(filteredProfiles) { profile in
                         ProfileBrowserCard(
                             profile: profile,
@@ -514,8 +516,8 @@ struct ProfileBrowserSheet: View {
                         )
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 16)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.bottom, DMSpacing.lg)
             }
         }
     }
@@ -576,77 +578,50 @@ private struct ProfileBrowserCard: View {
     let onApply: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+        VStack(alignment: .leading, spacing: DMSpacing.sm) {
             headerRow
             settingsChipsRow
             if let notes = profile.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
                 Text(notes)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             metadataRow
         }
-        .padding(12)
+        .padding(DMSpacing.md + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            isActiveOnSelected ? Color.accentColor.opacity(0.06) : Color.secondary.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    isActiveOnSelected ? Color.accentColor.opacity(0.35) : Color.secondary.opacity(0.16),
-                    lineWidth: 1
-                )
-        )
+        .background(isActiveOnSelected ? DMColor.accentSurface : DMColor.surface, in: shape)
+        .overlay(shape.strokeBorder(isActiveOnSelected ? DMColor.accent.opacity(0.35) : DMColor.hairline, lineWidth: 1))
     }
 
     private var headerRow: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .center, spacing: 7) {
+        HStack(alignment: .center, spacing: DMSpacing.sm) {
+            VStack(alignment: .leading, spacing: DMSpacing.xs + 1) {
+                HStack(alignment: .center, spacing: 6) {
                     Text(profile.title)
-                        .font(.headline)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
                         .lineLimit(1)
 
                     if profile.isVerified {
-                        Label("Verified", systemImage: "checkmark.seal.fill")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .foregroundStyle(.green)
-                            .background(Color.green.opacity(0.14), in: Capsule())
+                        DMPill(text: "Verified", systemImage: "checkmark.seal.fill", tone: .success)
                             .help(profile.verificationLabel)
                     } else {
-                        Label("Preset", systemImage: "sparkles")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .foregroundStyle(.orange)
-                            .background(Color.orange.opacity(0.14), in: Capsule())
+                        DMPill(text: "Preset", systemImage: "sparkles")
                             .help(profile.verificationLabel)
                     }
 
                     if isActiveOnSelected {
-                        Text("Active")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(Color.accentColor)
-                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        DMPill(text: "Active", tone: .accent)
                             .help("Currently applied to \(selectedEntry?.title ?? "selected game")")
                     }
                 }
 
                 HStack(spacing: 6) {
                     if let engine = profile.gameEngine?.trimmingCharacters(in: .whitespacesAndNewlines), !engine.isEmpty {
-                        Text(engine)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .foregroundStyle(.indigo)
-                            .background(Color.indigo.opacity(0.13), in: Capsule())
+                        DMPill(text: engine)
                     }
 
                     ForEach(profile.stores, id: \.self) { store in
@@ -657,17 +632,12 @@ private struct ProfileBrowserCard: View {
                     }
 
                     if profile.status?.lowercased() == "needs-steam-login" {
-                        Label("Steam Login", systemImage: "person.badge.key")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(.orange)
-                            .background(Color.orange.opacity(0.12), in: Capsule())
+                        DMPill(text: "Steam Login", systemImage: "person.badge.key", tone: .warning)
                     }
                 }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: DMSpacing.sm)
 
             if let selected = selectedEntry {
                 Button(action: onApply) {
@@ -680,7 +650,8 @@ private struct ProfileBrowserCard: View {
                     }
                 }
                 .controlSize(.small)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
+                .tint(DMColor.accent)
                 .frame(maxWidth: 230, alignment: .trailing)
                 .help("Apply \(profile.title) settings to \(selected.title)")
             }
@@ -694,48 +665,28 @@ private struct ProfileBrowserCard: View {
                     ProfileSettingChip(
                         icon: perf == .ultra ? "bolt.fill" : "gauge.medium",
                         text: ProfileDisplayFormat.perfLabel(perf),
-                        tint: ProfileDisplayFormat.perfTint(perf)
+                        tone: ProfileDisplayFormat.perfTone(perf)
                     )
                 }
 
                 if let dx9 = profile.dx9Backend, let dx9Text = ProfileDisplayFormat.dx9Label(dx9) {
-                    ProfileSettingChip(
-                        icon: "cpu",
-                        text: dx9Text,
-                        tint: .orange
-                    )
+                    ProfileSettingChip(icon: "cpu", text: dx9Text, tone: .neutral)
                 }
 
                 if let upscaleText = ProfileDisplayFormat.upscaleLabel(profile.upscaleMode) {
-                    ProfileSettingChip(
-                        icon: "sparkles.rectangle.stack",
-                        text: upscaleText,
-                        tint: .teal
-                    )
+                    ProfileSettingChip(icon: "sparkles.rectangle.stack", text: upscaleText, tone: .accent)
                 }
 
                 if profile.retinaMode == true {
-                    ProfileSettingChip(
-                        icon: "display",
-                        text: "Retina",
-                        tint: .blue
-                    )
+                    ProfileSettingChip(icon: "display", text: "Retina", tone: .neutral)
                 }
 
                 if profile.enableSandbox == true {
-                    ProfileSettingChip(
-                        icon: "lock.shield.fill",
-                        text: "Sandbox",
-                        tint: .green
-                    )
+                    ProfileSettingChip(icon: "lock.shield.fill", text: "Sandbox", tone: .success)
                 }
 
                 if profile.enableHUD == true {
-                    ProfileSettingChip(
-                        icon: "chart.bar.xaxis",
-                        text: "Metal HUD",
-                        tint: .secondary
-                    )
+                    ProfileSettingChip(icon: "chart.bar.xaxis", text: "Metal HUD", tone: .neutral)
                 }
             }
             .padding(.vertical, 1)
@@ -743,14 +694,14 @@ private struct ProfileBrowserCard: View {
     }
 
     private var metadataRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DMSpacing.sm + 2) {
             Text(profile.id)
                 .textSelection(.enabled)
 
             if let devices = ProfileDisplayFormat.verifiedDevices(profile) {
                 Text("·")
                 Label(devices, systemImage: "desktopcomputer")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DMColor.inkMuted)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -762,24 +713,17 @@ private struct ProfileBrowserCard: View {
                     .truncationMode(.tail)
             }
         }
-        .font(.caption2.monospaced())
-        .foregroundStyle(.tertiary)
+        .font(.system(size: 10.5, design: .monospaced))
+        .foregroundStyle(DMColor.inkFaint)
     }
 }
 
 private struct ProfileSettingChip: View {
     let icon: String
     let text: String
-    let tint: Color
+    let tone: DMTone
 
     var body: some View {
-        Label(text, systemImage: icon)
-            .font(.system(size: 10.5, weight: .medium, design: .rounded))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .foregroundStyle(tint)
-            .background(tint.opacity(0.11), in: Capsule())
+        DMPill(text: text, systemImage: icon, tone: tone)
     }
 }

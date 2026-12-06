@@ -15,11 +15,16 @@ enum TriageSeverityFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var tint: Color {
+        self == .all ? DMColor.accent : tone.foreground
+    }
+
+    /// Semantic tone for the filter chip's severity dot; "All" carries no status colour.
+    var tone: DMTone {
         switch self {
-        case .all: return .accentColor
-        case .error: return .red
-        case .warning: return .orange
-        case .info: return .blue
+        case .all: return .neutral
+        case .error: return .danger
+        case .warning: return .warning
+        case .info: return .accent
         }
     }
 
@@ -78,10 +83,14 @@ enum TriageLogSource: Equatable {
 
 enum TriageStyle {
     static func tint(for severity: LogFindingSeverity) -> Color {
+        tone(for: severity).foreground
+    }
+
+    static func tone(for severity: LogFindingSeverity) -> DMTone {
         switch severity {
-        case .error: return .red
-        case .warning: return .orange
-        case .info: return .blue
+        case .error: return .danger
+        case .warning: return .warning
+        case .info: return .accent
         }
     }
 
@@ -120,99 +129,90 @@ struct LaunchLogOverviewKPIStrip: View {
     let analysis: LaunchLogAnalysis
 
     var body: some View {
-        let highestColor = TriageStyle.tint(for: analysis.highestSeverity)
+        let highestTone = TriageStyle.tone(for: analysis.highestSeverity)
         let highestIcon = TriageStyle.icon(for: analysis.highestSeverity)
 
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    // Highest Severity badge tile
-                    HStack(spacing: 8) {
+        DMCard(padding: DMSpacing.md + 2) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
+                HStack(spacing: DMSpacing.sm) {
+                    // Highest Severity tile (borderless semantic fill; no box-in-box).
+                    HStack(spacing: DMSpacing.sm) {
                         Image(systemName: highestIcon)
-                            .font(.title3)
-                            .foregroundStyle(highestColor)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(highestTone.foreground)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Highest Severity")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(DMFont.rowCaption)
+                                .foregroundStyle(DMColor.inkMuted)
+                                .lineLimit(1)
                             Text(analysis.highestSeverity.displayLabel)
-                                .font(.callout.bold())
-                                .foregroundStyle(highestColor)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(highestTone.foreground)
+                                .lineLimit(1)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(
-                        highestColor.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(highestColor.opacity(0.28))
-                    )
+                    .padding(.horizontal, DMSpacing.md - 2)
+                    .padding(.vertical, DMSpacing.sm - 1)
+                    .background(highestTone.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
 
                     kpiTile(
                         title: "Lines Scanned",
                         value: analysis.totalLines.formatted(),
-                        tint: .primary
+                        tint: DMColor.ink
                     )
 
                     kpiTile(
                         title: "Error Lines",
                         value: analysis.errorLineCount.formatted(),
-                        tint: analysis.errorLineCount > 0 ? .red : .secondary
+                        tint: analysis.errorLineCount > 0 ? DMColor.danger : DMColor.inkMuted
                     )
 
                     kpiTile(
                         title: "Warning Lines",
                         value: analysis.warningLineCount.formatted(),
-                        tint: analysis.warningLineCount > 0 ? .orange : .secondary
+                        tint: analysis.warningLineCount > 0 ? DMColor.warning : DMColor.inkMuted
                     )
 
                     kpiTile(
                         title: "Findings",
                         value: analysis.findings.count.formatted(),
-                        tint: analysis.findings.isEmpty ? .green : highestColor
+                        tint: analysis.findings.isEmpty ? DMColor.success : highestTone.foreground
                     )
                 }
 
-                Divider()
+                DMHairline()
 
-                HStack(alignment: .top, spacing: 7) {
+                HStack(alignment: .top, spacing: DMSpacing.sm - 1) {
                     Image(systemName: analysis.findings.isEmpty ? "checkmark.seal.fill" : "text.badge.checkmark")
                         .font(.caption)
-                        .foregroundStyle(analysis.findings.isEmpty ? Color.green : Color.secondary)
+                        .foregroundStyle(analysis.findings.isEmpty ? DMColor.success : DMColor.inkFaint)
                         .padding(.top, 2)
                     Text(analysis.summary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .monospacedDigit()
+                        .foregroundStyle(DMColor.inkMuted)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(4)
         }
     }
 
     private func kpiTile(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(DMFont.rowCaption)
+                .foregroundStyle(DMColor.inkMuted)
                 .lineLimit(1)
             Text(value)
-                .font(.callout.bold().monospacedDigit())
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
                 .foregroundStyle(tint)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            Color.secondary.opacity(0.08),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
+        .padding(.horizontal, DMSpacing.md - 2)
+        .padding(.vertical, DMSpacing.sm - 1)
+        .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
     }
 }
 
@@ -231,20 +231,20 @@ struct LaunchLogFilterBar: View {
     let onResetFilters: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: DMSpacing.sm) {
+            HStack(spacing: DMSpacing.sm) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
+                    .foregroundStyle(DMColor.inkFaint)
+                    .font(.system(size: 12, weight: .medium))
 
                 TextField("Search finding title, sample line, remediation, or category…", text: $searchText)
                     .textFieldStyle(.plain)
-                    .font(.callout)
+                    .font(DMFont.rowLabel)
 
                 if isFiltering {
                     Text("\(filteredCount) of \(totalCount)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowCaption.monospacedDigit())
+                        .foregroundStyle(DMColor.inkMuted)
                 }
 
                 if !searchText.isEmpty {
@@ -252,61 +252,34 @@ struct LaunchLogFilterBar: View {
                         searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DMColor.inkFaint)
                     }
                     .buttonStyle(.plain)
                     .help("Clear search text")
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                Color.secondary.opacity(0.08),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
+            .padding(.horizontal, DMSpacing.md - 2)
+            .padding(.vertical, DMSpacing.xs + 2)
+            .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.secondary.opacity(0.18))
+                RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
+                    .strokeBorder(DMColor.hairline)
             )
 
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
+            HStack(spacing: DMSpacing.sm) {
+                HStack(spacing: DMSpacing.xs + 2) {
                     ForEach(TriageSeverityFilter.allCases) { filter in
-                        let count = severityCount(filter)
-                        let selected = severityFilter == filter
-                        Button {
-                            severityFilter = filter
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(filter.rawValue)
-                                    .font(.caption.weight(.semibold))
-                                Text("\(count)")
-                                    .font(.caption2.weight(.medium).monospacedDigit())
-                                    .opacity(selected ? 0.92 : 0.78)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .foregroundStyle(
-                                selected ? Color.white : (count == 0 ? Color.secondary : filter.tint)
-                            )
-                            .background(
-                                selected ? filter.tint : filter.tint.opacity(count == 0 ? 0.06 : 0.13),
-                                in: Capsule()
-                            )
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        severityChip(filter)
                     }
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
 
                 if !availableCategories.isEmpty {
-                    HStack(spacing: 6) {
+                    HStack(spacing: DMSpacing.xs + 2) {
                         Text("Category")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.inkMuted)
                         Picker("Category", selection: $selectedCategory) {
                             Text("All Categories").tag(Optional<LogFindingCategory>.none)
                             Divider()
@@ -327,12 +300,42 @@ struct LaunchLogFilterBar: View {
                     Button("Reset Filters") {
                         onResetFilters()
                     }
-                    .buttonStyle(.link)
-                    .font(.caption)
+                    .buttonStyle(.borderless)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.accent)
                     .help("Reset severity, category, and search filters")
                 }
             }
         }
+    }
+
+    /// Severity filter chip: selection uses the single interactive accent; severity is a small semantic dot.
+    private func severityChip(_ filter: TriageSeverityFilter) -> some View {
+        let count = severityCount(filter)
+        let selected = severityFilter == filter
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous)
+        return Button {
+            severityFilter = filter
+        } label: {
+            HStack(spacing: DMSpacing.xs + 1) {
+                if filter != .all {
+                    DMStatusDot(tone: count == 0 ? .neutral : filter.tone, size: 6)
+                }
+                Text(filter.rawValue)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(selected ? DMColor.accent : (count == 0 ? DMColor.inkFaint : DMColor.ink))
+                Text("\(count)")
+                    .font(DMFont.pill.monospacedDigit())
+                    .foregroundStyle(selected ? DMColor.accent : DMColor.inkMuted)
+            }
+            .padding(.horizontal, DMSpacing.sm + 1)
+            .padding(.vertical, DMSpacing.xs)
+            .background(selected ? DMColor.accentSurface : DMColor.surface, in: shape)
+            .overlay(shape.strokeBorder(selected ? DMColor.accent.opacity(0.45) : DMColor.hairline, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -346,53 +349,45 @@ struct LaunchLogFindingCard: View {
     @State private var lineCopyGeneration: Int = 0
     @State private var fixCopyGeneration: Int = 0
 
-    private var severityTint: Color {
-        TriageStyle.tint(for: finding.severity)
+    private var severityTone: DMTone {
+        TriageStyle.tone(for: finding.severity)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            cardHeader
-            sampleLineBlock
-            remediationCallout
+        DMCard(padding: DMSpacing.md + 2) {
+            VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+                cardHeader
+                sampleLineBlock
+                remediationCallout
+            }
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color.secondary.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(severityTint.opacity(0.24), lineWidth: 1)
-        )
+        .overlay(alignment: .leading) {
+            // Thin semantic severity rail on the leading edge (replaces the tinted full border).
+            Rectangle()
+                .fill(severityTone.foreground)
+                .frame(width: 3)
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous))
     }
 
     private var cardHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 7) {
-                Label(finding.severity.displayLabel, systemImage: TriageStyle.icon(for: finding.severity))
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .foregroundStyle(severityTint)
-                    .background(severityTint.opacity(0.14), in: Capsule())
+        VStack(alignment: .leading, spacing: DMSpacing.xs + 2) {
+            HStack(alignment: .center, spacing: DMSpacing.xs + 2) {
+                DMPill(
+                    text: finding.severity.displayLabel,
+                    systemImage: TriageStyle.icon(for: finding.severity),
+                    tone: severityTone
+                )
 
-                Label(finding.category.displayName, systemImage: TriageStyle.icon(for: finding.category))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .foregroundStyle(.secondary)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
+                DMPill(
+                    text: finding.category.displayName,
+                    systemImage: TriageStyle.icon(for: finding.category)
+                )
 
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
 
-                Text("×\(finding.occurrences)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2.5)
-                    .foregroundStyle(severityTint)
-                    .background(severityTint.opacity(0.12), in: Capsule())
+                DMPill(text: "×\(finding.occurrences)")
                     .help(
                         finding.occurrences == 1
                             ? "Matched 1 time in this log"
@@ -401,19 +396,21 @@ struct LaunchLogFindingCard: View {
             }
 
             Text(finding.title)
-                .font(.headline)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(DMColor.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var sampleLineBlock: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text("Sample Log Line")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: DMSpacing.xs + 1) {
+            HStack(spacing: DMSpacing.xs + 2) {
+                Text("SAMPLE LOG LINE")
+                    .font(DMFont.eyebrow)
+                    .tracking(0.8)
+                    .foregroundStyle(DMColor.inkMuted)
+                Spacer(minLength: DMSpacing.sm)
                 Button {
                     copySampleLine()
                 } label: {
@@ -430,31 +427,24 @@ struct LaunchLogFindingCard: View {
 
             Text(finding.sampleLine)
                 .font(.caption.monospaced())
-                .foregroundStyle(.primary)
+                .foregroundStyle(DMColor.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(
-                    Color.primary.opacity(0.045),
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.16))
-                )
+                .padding(.horizontal, DMSpacing.sm + 1)
+                .padding(.vertical, DMSpacing.sm - 1)
+                .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
         }
     }
 
     private var remediationCallout: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: DMSpacing.xs + 2) {
+            HStack(spacing: DMSpacing.xs + 2) {
                 Label("DirectMetal Remediation", systemImage: "wrench.and.screwdriver")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(DMColor.accent)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
 
                 Button {
                     copyRemediation()
@@ -471,22 +461,15 @@ struct LaunchLogFindingCard: View {
             }
 
             Text(finding.remediation)
-                .font(.callout)
-                .foregroundStyle(.primary)
+                .font(DMFont.rowLabel)
+                .foregroundStyle(DMColor.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            Color.accentColor.opacity(0.08),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.24))
-        )
+        .padding(.horizontal, DMSpacing.md - 2)
+        .padding(.vertical, DMSpacing.sm)
+        .background(DMColor.accentSurface, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
     }
 
     private func copySampleLine() {

@@ -57,66 +57,66 @@ struct ControllerMappingSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Label("Controller Mapping & Dead Zones", systemImage: "gamecontroller.fill")
-                    .font(.title2.bold())
-                Spacer()
-                Label(tester.activeControllerName ?? "No controller", systemImage: tester.activeControllerName == nil ? "gamecontroller" : "dot.radiowaves.left.and.right")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(tester.activeControllerName == nil ? Color.secondary : Color.green)
+            DMSheetHeader(
+                title: "Controller Mapping & Dead Zones",
+                subtitle: "Remap buttons, tune stick dead zones and verify input live before launching.",
+                systemImage: "gamecontroller.fill"
+            ) {
+                DMPill(
+                    text: tester.activeControllerName ?? "No controller",
+                    systemImage: tester.activeControllerName == nil ? "gamecontroller" : "dot.radiowaves.left.and.right",
+                    tone: tester.activeControllerName == nil ? .neutral : .success
+                )
             }
-            .padding([.horizontal, .top], 22)
-            .padding(.bottom, 12)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DMSpacing.xl) {
                     scopeAndPreset
-                    HStack(alignment: .top, spacing: 16) {
+                    HStack(alignment: .top, spacing: DMSpacing.lg) {
                         remapGrid
                             .frame(maxWidth: .infinity, alignment: .topLeading)
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: DMSpacing.xl) {
                             sticksAndOptions
-                            GroupBox {
-                                ControllerTesterView(tester: tester, profile: draft)
-                                    .padding(4)
-                            } label: {
-                                Label("Live Input Tester", systemImage: "waveform.path.ecg")
+                            DMSection("Live Input Tester", systemImage: "waveform.path.ecg") {
+                                DMCard {
+                                    ControllerTesterView(tester: tester, profile: draft)
+                                }
                             }
                         }
                         .frame(width: 330)
                     }
                     envPreview
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 12)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.vertical, DMSpacing.lg + 4)
             }
 
-            Divider()
-            HStack(spacing: 10) {
-                Button(role: .destructive) {
-                    do {
-                        try ControllerMappingManager.resetProfile(for: scopeKey)
-                        saveError = nil
-                    } catch {
-                        saveError = "Could not reset: \(error.localizedDescription)"
+            DMSheetFooter {
+                HStack(spacing: DMSpacing.sm + 2) {
+                    Button(role: .destructive) {
+                        do {
+                            try ControllerMappingManager.resetProfile(for: scopeKey)
+                            saveError = nil
+                        } catch {
+                            saveError = "Could not reset: \(error.localizedDescription)"
+                        }
+                        reload()
+                    } label: {
+                        Label(perGame ? "Reset Game Profile" : "Reset Global Profile", systemImage: "arrow.counterclockwise")
                     }
-                    reload()
-                } label: {
-                    Label(perGame ? "Reset Game Profile" : "Reset Global Profile", systemImage: "arrow.counterclockwise")
+                    .buttonStyle(DMSecondaryButtonStyle())
+                    if let saveError {
+                        Text(saveError).foregroundStyle(DMColor.danger).lineLimit(2)
+                    } else {
+                        Text("Changes save automatically to \(ControllerMappingManager.profilesURL.lastPathComponent) and apply on the next launch.")
+                            .foregroundStyle(DMColor.inkFaint)
+                    }
                 }
-                if let saveError {
-                    Text(saveError).font(.caption).foregroundStyle(.red).lineLimit(2)
-                } else {
-                    Text("Changes save automatically to \(ControllerMappingManager.profilesURL.lastPathComponent) and apply on the next launch.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                Spacer()
+            } trailing: {
                 Button("Done") { dismiss() }
+                    .buttonStyle(DMPrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
         }
         .frame(width: 820, height: 680)
         .onAppear { tester.start() }
@@ -124,107 +124,117 @@ struct ControllerMappingSheet: View {
     }
 
     private var scopeAndPreset: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                Picker("Scope", selection: Binding(get: { perGame }, set: { perGame = $0; reload() })) {
-                    Text("Global (all games)").tag(false)
-                    Text(entry.map { "This game: \($0.title)" } ?? "This game").tag(true)
+        DMSection("Profile", systemImage: "person.crop.circle") {
+            DMFormCard {
+                DMSettingRow(title: "Scope", caption: sourceText) {
+                    Picker("Scope", selection: Binding(get: { perGame }, set: { perGame = $0; reload() })) {
+                        Text("Global (all games)").tag(false)
+                        Text(entry.map { "This game: \($0.title)" } ?? "This game").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(entry == nil)
                 }
-                .pickerStyle(.segmented)
-                .disabled(entry == nil)
-                Text(sourceText).font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Text("Preset").foregroundStyle(.secondary)
+                DMSettingRow(title: "Preset", caption: draft.preset.summary, showsDivider: false) {
                     Picker("Preset", selection: Binding(get: { draft.preset }, set: { draft.applyPreset($0); persist() })) {
                         ForEach(ControllerPreset.allCases) { p in Text(p.displayName).tag(p) }
                     }
-                    .labelsHidden()
                     .frame(maxWidth: 300)
-                    Text(draft.preset.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
-        } label: {
-            Label("Profile", systemImage: "person.crop.circle")
         }
     }
 
     private var remapGrid: some View {
-        GroupBox {
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
-                GridRow {
-                    Text("Press").font(.caption.bold()).foregroundStyle(.secondary)
-                    Text("Game receives").font(.caption.bold()).foregroundStyle(.secondary)
-                }
-                ForEach(ControllerMappingProfile.canonicalButtons, id: \.self) { b in
+        DMSection("Button Remapping", systemImage: "arrow.left.arrow.right") {
+            DMCard {
+                Grid(alignment: .leading, horizontalSpacing: DMSpacing.md, verticalSpacing: DMSpacing.xs + 1) {
                     GridRow {
-                        Text(ControllerMappingProfile.label(for: b))
-                            .font(.callout)
-                            .foregroundStyle(tester.pressedButtons.contains(b) ? Color.green : Color.primary)
-                        Picker(ControllerMappingProfile.label(for: b), selection: Binding(
-                            get: { draft.buttonMap[b] ?? b },
-                            set: { draft.buttonMap[b] = $0; draft.preset = .custom; persist() }
-                        )) {
-                            ForEach(ControllerMappingProfile.canonicalButtons, id: \.self) { t in
-                                Text(ControllerMappingProfile.label(for: t)).tag(t)
+                        Text("PRESS").font(DMFont.eyebrow).tracking(0.6).foregroundStyle(DMColor.inkFaint)
+                        Text("GAME RECEIVES").font(DMFont.eyebrow).tracking(0.6).foregroundStyle(DMColor.inkFaint)
+                    }
+                    ForEach(ControllerMappingProfile.canonicalButtons, id: \.self) { b in
+                        let pressed = tester.pressedButtons.contains(b)
+                        GridRow {
+                            Text(ControllerMappingProfile.label(for: b))
+                                .font(.system(size: 13, weight: pressed ? .semibold : .regular))
+                                .foregroundStyle(pressed ? DMColor.accent : DMColor.ink)
+                            Picker(ControllerMappingProfile.label(for: b), selection: Binding(
+                                get: { draft.buttonMap[b] ?? b },
+                                set: { draft.buttonMap[b] = $0; draft.preset = .custom; persist() }
+                            )) {
+                                ForEach(ControllerMappingProfile.canonicalButtons, id: \.self) { t in
+                                    Text(ControllerMappingProfile.label(for: t)).tag(t)
+                                }
                             }
+                            .labelsHidden()
+                            .frame(width: 170)
                         }
-                        .labelsHidden()
-                        .frame(width: 170)
                     }
                 }
             }
-            .padding(6)
-        } label: {
-            Label("Button Remapping", systemImage: "arrow.left.arrow.right")
         }
     }
 
     private var sticksAndOptions: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                deadzoneSlider("Left stick", \.leftDeadzone)
-                deadzoneSlider("Right stick", \.rightDeadzone)
-                Toggle("Invert right stick Y (look)", isOn: binding(\.invertRightY))
-                Toggle("Haptics / rumble", isOn: binding(\.enableHaptics))
+        DMSection("Sticks & Feedback", systemImage: "dial.medium") {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.sm) {
+                    deadzoneSlider("Left stick", \.leftDeadzone)
+                    deadzoneSlider("Right stick", \.rightDeadzone)
+                    DMHairline()
+                        .padding(.vertical, DMSpacing.xxs)
+                    Toggle("Invert right stick Y (look)", isOn: binding(\.invertRightY))
+                    Toggle("Haptics / rumble", isOn: binding(\.enableHaptics))
+                }
+                .font(DMFont.rowLabel)
+                .toggleStyle(.checkbox)
             }
-            .toggleStyle(.checkbox)
-            .padding(6)
-        } label: {
-            Label("Sticks & Feedback", systemImage: "dial.medium")
         }
     }
 
     private func deadzoneSlider(_ title: String, _ kp: WritableKeyPath<ControllerMappingProfile, Double>) -> some View {
-        HStack(spacing: 8) {
-            Text(title).frame(width: 78, alignment: .leading)
+        HStack(spacing: DMSpacing.sm) {
+            Text(title)
+                .foregroundStyle(DMColor.ink)
+                .frame(width: 78, alignment: .leading)
             Slider(value: Binding(get: { draft[keyPath: kp] }, set: { draft[keyPath: kp] = ControllerMappingProfile.clampDeadzone($0) }),
                    in: ControllerMappingProfile.deadzoneRange, step: 0.01) { editing in
                 if !editing { persist() }
             }
+            .tint(DMColor.accent)
             Text(String(format: "%2.0f%%", draft[keyPath: kp] * 100))
-                .font(.callout.monospacedDigit())
+                .font(DMFont.metric)
+                .foregroundStyle(DMColor.inkMuted)
                 .frame(width: 38, alignment: .trailing)
         }
     }
 
     private var envPreview: some View {
         let env = ControllerMappingManager.environmentOverrides(profile: draft, key: scopeKey)
-        return DisclosureGroup(isExpanded: $showEnv) {
-            ScrollView(.horizontal) {
-                Text(env.isEmpty ? "No variables (stock profile)."
-                     : env.keys.sorted().map { "\($0)=\(env[$0]!.split(separator: "\n").first.map(String.init) ?? "")" }.joined(separator: "\n"))
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+        return DMSection(
+            "Launch Environment",
+            systemImage: "terminal",
+            caption: "\(env.count) variable\(env.count == 1 ? "" : "s")"
+        ) {
+            DMCard(padding: DMSpacing.md) {
+                DisclosureGroup(isExpanded: $showEnv) {
+                    ScrollView(.horizontal) {
+                        Text(env.isEmpty ? "No variables (stock profile)."
+                             : env.keys.sorted().map { "\($0)=\(env[$0]!.split(separator: "\n").first.map(String.init) ?? "")" }.joined(separator: "\n"))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(DMColor.ink)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(DMSpacing.sm)
+                    }
+                    .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
+                    .padding(.top, DMSpacing.sm)
+                } label: {
+                    Text("Show variables added at launch (SDL_GAMECONTROLLERCONFIG shows its first mapping)")
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkMuted)
+                }
             }
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        } label: {
-            Text("Launch environment (\(env.count) variable\(env.count == 1 ? "" : "s"); SDL_GAMECONTROLLERCONFIG shows its first mapping)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 }
@@ -235,24 +245,25 @@ struct ControllerTesterView: View {
     let profile: ControllerMappingProfile
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
             if tester.activeControllerName == nil {
                 Text("Connect a Bluetooth or USB controller and press any button.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
             }
-            HStack(alignment: .center, spacing: 14) {
+            HStack(alignment: .center, spacing: DMSpacing.md + 2) {
                 StickIndicator(label: "L", point: tester.leftStick, deadzone: profile.leftDeadzone, invertY: false)
                 StickIndicator(label: "R", point: tester.rightStick, deadzone: profile.rightDeadzone, invertY: profile.invertRightY)
-                VStack(spacing: 8) {
+                VStack(spacing: DMSpacing.sm) {
                     TriggerIndicator(label: "LT", value: tester.leftTrigger)
                     TriggerIndicator(label: "RT", value: tester.rightTrigger)
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 4) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DMSpacing.xs), count: 8), spacing: DMSpacing.xs) {
                 ForEach(ControllerMappingProfile.canonicalButtons, id: \.self) { b in
                     let pressed = tester.pressedButtons.contains(b)
                     let out = profile.buttonMap[b] ?? b
+                    let shape = RoundedRectangle(cornerRadius: DMRadius.xs + 1, style: .continuous)
                     VStack(spacing: 0) {
                         Text(ControllerMappingProfile.shortLabel(for: b))
                             .font(.system(size: 10, weight: .bold, design: .rounded))
@@ -262,9 +273,9 @@ struct ControllerTesterView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 28)
-                    .foregroundStyle(pressed ? Color.white : Color.primary)
-                    .background(pressed ? Color.green.opacity(0.85) : Color.secondary.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .foregroundStyle(pressed ? DMColor.accent : DMColor.ink)
+                    .background(pressed ? DMColor.accentSurface : DMColor.surfaceRaised, in: shape)
+                    .overlay(shape.strokeBorder(pressed ? DMColor.accent.opacity(0.6) : Color.clear, lineWidth: 1))
                 }
             }
         }
@@ -284,20 +295,20 @@ struct StickIndicator: View {
         let r = size / 2
         VStack(spacing: 3) {
             ZStack {
-                Circle().fill(Color.secondary.opacity(0.08))
-                Circle().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1)
+                Circle().fill(DMColor.surface)
+                Circle().strokeBorder(DMColor.hairlineStrong, lineWidth: 1)
                 Circle()
-                    .fill(Color.orange.opacity(0.18))
+                    .fill(DMColor.accentSurface)
                     .frame(width: size * CGFloat(deadzone), height: size * CGFloat(deadzone))
                 Circle()
-                    .fill(inDeadzone ? Color.secondary : Color.accentColor)
+                    .fill(inDeadzone ? DMColor.inkFaint : DMColor.accent)
                     .frame(width: 10, height: 10)
                     .offset(x: max(-1, min(1, point.x)) * (r - 6), y: -max(-1, min(1, point.y)) * (r - 6))
             }
             .frame(width: size, height: size)
             Text("\(label) · DZ \(Int((deadzone * 100).rounded()))%\(invertY ? " · Y inv" : "")")
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(DMColor.inkMuted)
         }
     }
 }
@@ -308,13 +319,19 @@ struct TriggerIndicator: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(label).font(.system(size: 10, weight: .bold, design: .rounded)).frame(width: 18)
+            Text(label)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(DMColor.inkMuted)
+                .frame(width: 18)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.secondary.opacity(0.12))
-                Capsule().fill(Color.accentColor).frame(width: 90 * CGFloat(max(0, min(1, value))))
+                Capsule().fill(DMColor.surfaceRaised)
+                Capsule().fill(DMColor.accent).frame(width: 90 * CGFloat(max(0, min(1, value))))
             }
-            .frame(width: 90, height: 8)
-            Text(String(format: "%3.0f%%", value * 100)).font(.system(size: 9.5).monospacedDigit()).frame(width: 34, alignment: .trailing)
+            .frame(width: 90, height: 6)
+            Text(String(format: "%3.0f%%", value * 100))
+                .font(.system(size: 9.5).monospacedDigit())
+                .foregroundStyle(DMColor.inkMuted)
+                .frame(width: 34, alignment: .trailing)
         }
     }
 }

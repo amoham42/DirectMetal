@@ -44,26 +44,24 @@ struct LibraryReportSheet: View {
         let currentReport = activeReport
         VStack(alignment: .leading, spacing: 0) {
             titleBar(currentReport)
-            Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
                 summaryStrip(currentReport)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 14)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, DMSpacing.lg)
 
                 controlsToolbar
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, DMSpacing.xl - 4)
 
                 if let errorMessage = exportError {
                     errorBanner(errorMessage)
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, DMSpacing.xl - 4)
                 }
 
                 contentArea(currentReport)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Divider()
             footerBar(currentReport)
         }
         .frame(minWidth: 720, idealWidth: 820, minHeight: 520, idealHeight: 600)
@@ -77,112 +75,124 @@ struct LibraryReportSheet: View {
     // MARK: Title & Footer
 
     private func titleBar(_ currentReport: LibraryReport) -> some View {
-        HStack(spacing: 12) {
-            Label("Library Playtime & Compatibility Report", systemImage: "doc.text.magnifyingglass")
-                .font(.title3.bold())
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Text("v\(currentReport.appVersion)").font(.caption.monospaced()).foregroundStyle(.secondary)
-            Button { loadReport() } label: {
-                if isLoading {
-                    HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Refreshing…") }
-                } else {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+        DMSheetHeader(
+            title: "Library Playtime & Compatibility Report",
+            subtitle: "Privacy-safe playtime, launch and stability summary of your library",
+            systemImage: "doc.text.magnifyingglass"
+        ) {
+            HStack(spacing: DMSpacing.sm) {
+                DMPill(text: "v\(currentReport.appVersion)", monospaced: true)
+                Button { loadReport() } label: {
+                    if isLoading {
+                        HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Refreshing…") }
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isLoading)
+                .help("Reload launch history from disk and rebuild report")
             }
-            .controlSize(.small)
-            .disabled(isLoading)
-            .help("Reload launch history from disk and rebuild report")
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
     }
 
     private func footerBar(_ currentReport: LibraryReport) -> some View {
         let saveFormat = viewMode.exportFormat
-        return HStack(spacing: 10) {
-            Button { copyReport(currentReport, format: .markdown) } label: {
-                Label(copiedFormat == .markdown ? "Copied!" : "Copy Markdown",
-                      systemImage: copiedFormat == .markdown ? "checkmark" : "doc.on.doc")
+        return DMSheetFooter {
+            HStack(spacing: DMSpacing.sm) {
+                Button { copyReport(currentReport, format: .markdown) } label: {
+                    Label(copiedFormat == .markdown ? "Copied!" : "Copy Markdown",
+                          systemImage: copiedFormat == .markdown ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .disabled(isLoading && !hasLoaded)
+                .help("Copy privacy-safe GitHub-Flavored Markdown report")
+
+                Button { copyReport(currentReport, format: .csv) } label: {
+                    Label(copiedFormat == .csv ? "Copied!" : "Copy CSV",
+                          systemImage: copiedFormat == .csv ? "checkmark" : "tablecells")
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .disabled(isLoading && !hasLoaded)
+                .help("Copy RFC 4180 CSV report")
             }
-            .disabled(isLoading && !hasLoaded)
-            .help("Copy privacy-safe GitHub-Flavored Markdown report")
-
-            Button { copyReport(currentReport, format: .csv) } label: {
-                Label(copiedFormat == .csv ? "Copied!" : "Copy CSV",
-                      systemImage: copiedFormat == .csv ? "checkmark" : "tablecells")
-            }
-            .disabled(isLoading && !hasLoaded)
-            .help("Copy RFC 4180 CSV report")
-
-            Spacer(minLength: 12)
-
+        } trailing: {
             Button { saveReport(currentReport, format: saveFormat) } label: {
                 Label("Save File…", systemImage: "square.and.arrow.down")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(DMPrimaryButtonStyle())
             .disabled(isLoading && !hasLoaded)
             .help("Save DirectMetal-Library-Report.\(saveFormat.fileExtension)")
 
             Button("Done") { dismiss() }
+                .buttonStyle(DMSecondaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
     }
 
     // MARK: KPI Summary Strip & Toolbar
 
     private func summaryStrip(_ currentReport: LibraryReport) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
+        DMCard(padding: DMSpacing.md) {
+            VStack(alignment: .leading, spacing: DMSpacing.sm + 2) {
                 HStack(spacing: 0) {
-                    kpiMetric("Total Games", "\(currentReport.totalGames)", "gamecontroller.fill", .accentColor)
-                    Divider().frame(height: 28)
-                    kpiMetric("Favorites", "\(currentReport.favoriteCount)", "star.fill", .yellow)
-                    Divider().frame(height: 28)
-                    kpiMetric("Profiled Games", "\(currentReport.profiledCount)", "checkmark.seal.fill", .green)
-                    Divider().frame(height: 28)
-                    kpiMetric("Total Playtime", LaunchHistoryEntry.formatDuration(currentReport.totalPlaySeconds), "clock.fill", .blue)
-                    Divider().frame(height: 28)
-                    kpiMetric("Total Launches", "\(currentReport.totalLaunches)", "play.circle.fill", .purple)
+                    kpiMetric("Total Games", "\(currentReport.totalGames)", "gamecontroller.fill", DMColor.inkMuted)
+                    kpiDivider
+                    kpiMetric("Favorites", "\(currentReport.favoriteCount)", "star.fill", DMColor.inkMuted)
+                    kpiDivider
+                    kpiMetric("Profiled Games", "\(currentReport.profiledCount)", "checkmark.seal.fill", DMColor.success)
+                    kpiDivider
+                    kpiMetric("Total Playtime", LaunchHistoryEntry.formatDuration(currentReport.totalPlaySeconds), "clock.fill", DMColor.accent)
+                    kpiDivider
+                    kpiMetric("Total Launches", "\(currentReport.totalLaunches)", "play.circle.fill", DMColor.inkMuted)
                 }
 
-                Divider()
+                DMHairline()
 
                 HStack(spacing: 6) {
-                    Image(systemName: "lock.shield.fill").font(.caption).foregroundStyle(.teal)
+                    Image(systemName: "lock.shield.fill").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(DMColor.inkFaint)
                     Text("Privacy-Safe: local file paths & custom env secrets omitted")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
+                        .font(DMFont.rowCaption.weight(.medium))
+                        .foregroundStyle(DMColor.inkMuted)
+                    Spacer(minLength: DMSpacing.sm)
                     Text(isLoading && !hasLoaded
                          ? "Loading launch history…"
                          : "\(history.count) history \(history.count == 1 ? "entry" : "entries") analyzed")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                        .font(DMFont.rowCaption.monospacedDigit())
+                        .foregroundStyle(DMColor.inkFaint)
                 }
             }
-            .padding(4)
         }
+    }
+
+    private var kpiDivider: some View {
+        Rectangle().fill(DMColor.hairline).frame(width: 1, height: 28)
     }
 
     private func kpiMetric(_ title: String, _ value: String, _ icon: String, _ tint: Color) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon).font(.callout).foregroundStyle(tint).frame(width: 18)
+        HStack(spacing: DMSpacing.sm) {
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
-                Text(value).font(.headline.bold().monospacedDigit()).lineLimit(1)
-                Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(value)
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(DMColor.ink)
+                    .lineLimit(1)
+                Text(title.uppercased())
+                    .font(DMFont.eyebrow)
+                    .tracking(0.6)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, DMSpacing.sm)
     }
 
     private var controlsToolbar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DMSpacing.md) {
             HStack(spacing: 6) {
-                Text("Sort:").font(.callout).foregroundStyle(.secondary)
+                Text("Sort").font(DMFont.rowLabel).foregroundStyle(DMColor.inkMuted)
                 Picker("Sort", selection: $selectedSort) {
                     ForEach(LibraryReportSort.allCases, id: \.self) { sort in
                         Text(Self.sortMenuLabel(for: sort)).tag(sort)
@@ -193,7 +203,7 @@ struct LibraryReportSheet: View {
                 .frame(width: 155)
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: DMSpacing.md)
 
             Picker("View Mode", selection: $viewMode) {
                 ForEach(LibraryReportViewMode.allCases) { mode in Text(mode.rawValue).tag(mode) }
@@ -205,20 +215,21 @@ struct LibraryReportSheet: View {
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-            Text(message).font(.caption).foregroundStyle(.red).lineLimit(2)
-            Spacer(minLength: 8)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+        return HStack(spacing: DMSpacing.sm) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DMColor.danger)
+            Text(message).font(DMFont.rowCaption).foregroundStyle(DMColor.danger).lineLimit(2)
+            Spacer(minLength: DMSpacing.sm)
             Button { exportError = nil } label: {
-                Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(DMColor.inkMuted)
             }
             .buttonStyle(.plain)
             .help("Dismiss error")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, DMSpacing.sm + 2)
         .padding(.vertical, 6)
-        .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.red.opacity(0.24)))
+        .background(DMTone.danger.fill, in: shape)
+        .overlay(shape.strokeBorder(DMTone.danger.stroke, lineWidth: 1))
     }
 
     // MARK: Content Area
@@ -226,9 +237,9 @@ struct LibraryReportSheet: View {
     @ViewBuilder
     private func contentArea(_ currentReport: LibraryReport) -> some View {
         if isLoading && !hasLoaded {
-            VStack(spacing: 10) {
+            VStack(spacing: DMSpacing.sm + 2) {
                 ProgressView()
-                Text("Analyzing library and launch history…").font(.callout).foregroundStyle(.secondary)
+                Text("Analyzing library and launch history…").font(DMFont.rowLabel).foregroundStyle(DMColor.inkMuted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -252,14 +263,15 @@ struct LibraryReportSheet: View {
     @ViewBuilder
     private func tableContent(_ currentReport: LibraryReport) -> some View {
         if currentReport.rows.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "doc.text.magnifyingglass").font(.system(size: 34)).foregroundStyle(.tertiary)
-                Text("No Games in Library").font(.headline)
+            VStack(spacing: DMSpacing.sm) {
+                Image(systemName: "doc.text.magnifyingglass").font(.system(size: 30, weight: .light)).foregroundStyle(DMColor.inkFaint)
+                Text("No Games in Library").font(.system(size: 13, weight: .semibold)).foregroundStyle(DMColor.ink)
                 Text("Scan your library or drop a Windows .exe into DirectMetal to generate a playtime and compatibility report.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+                    .font(DMFont.rowLabel).foregroundStyle(DMColor.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 440)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
+            let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Image(systemName: "star.fill").font(.system(size: 9)).frame(width: 16)
@@ -271,57 +283,59 @@ struct LibraryReportSheet: View {
                     Text("Launches").frame(width: 54, alignment: .trailing)
                     Text("Stability").frame(width: 106, alignment: .trailing)
                 }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.secondary.opacity(0.08))
+                .font(DMFont.eyebrow)
+                .textCase(.uppercase)
+                .foregroundStyle(DMColor.inkMuted)
+                .padding(.horizontal, DMSpacing.sm + 2)
+                .padding(.vertical, 7)
+                .background(DMColor.surfaceRaised)
 
-                Divider()
+                DMHairline()
 
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(currentReport.rows.enumerated()), id: \.element.id) { index, row in
                             LibraryReportTableRow(row: row, isAlternate: index % 2 == 1)
-                            if index + 1 < currentReport.rows.count { Divider().opacity(0.45) }
+                            if index + 1 < currentReport.rows.count { DMHairline().opacity(0.6) }
                         }
                     }
                 }
             }
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.secondary.opacity(0.18)))
-            .padding(.horizontal, 18)
-            .padding(.bottom, 14)
+            .background(DMColor.surface)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
+            .padding(.horizontal, DMSpacing.xl - 4)
+            .padding(.bottom, DMSpacing.lg)
         }
     }
 
     private func codePreview(text: String, subtitle: String) -> some View {
         let lineCount = max(1, text.split(separator: "\n", omittingEmptySubsequences: false).count - 1)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(subtitle).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(subtitle).font(DMFont.rowCaption.weight(.semibold)).foregroundStyle(DMColor.inkMuted)
                 Spacer()
-                Text("\(lineCount) lines").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                Text("\(lineCount) lines").font(DMFont.rowCaption.monospacedDigit()).foregroundStyle(DMColor.inkFaint)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.secondary.opacity(0.08))
-            Divider()
+            .padding(.horizontal, DMSpacing.md)
+            .padding(.vertical, 7)
+            .background(DMColor.surfaceRaised)
+            DMHairline()
             ScrollView([.vertical, .horizontal]) {
                 Text(text)
                     .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(DMColor.ink)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
+                    .padding(DMSpacing.md)
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.secondary.opacity(0.18)))
-        .padding(.horizontal, 18)
-        .padding(.bottom, 14)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
+        .padding(.horizontal, DMSpacing.xl - 4)
+        .padding(.bottom, DMSpacing.lg)
     }
 
     // MARK: Actions
@@ -415,12 +429,13 @@ private struct LibraryReportTableRow: View {
         HStack(spacing: 6) {
             Image(systemName: row.favorite ? "star.fill" : "star")
                 .font(.system(size: 11))
-                .foregroundStyle(row.favorite ? Color.yellow : Color.secondary.opacity(0.25))
+                .foregroundStyle(row.favorite ? DMColor.warning : DMColor.inkFaint.opacity(0.6))
                 .frame(width: 16)
                 .help(row.favorite ? "Favorite game" : "Not favorited")
 
             Text(row.title)
-                .font(.callout.weight(.medium))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(DMColor.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,22 +446,22 @@ private struct LibraryReportTableRow: View {
             profileBadgeView.frame(width: 88, alignment: .leading)
 
             Text(row.playtimeFormatted)
-                .font(.caption.weight(.medium).monospacedDigit())
-                .foregroundStyle(row.totalPlaySeconds > 0 ? .primary : .tertiary)
+                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(row.totalPlaySeconds > 0 ? DMColor.ink : DMColor.inkFaint)
                 .lineLimit(1)
                 .frame(width: 62, alignment: .trailing)
 
             Text("\(row.playCount)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(row.playCount > 0 ? .primary : .tertiary)
+                .font(.system(size: 11.5).monospacedDigit())
+                .foregroundStyle(row.playCount > 0 ? DMColor.ink : DMColor.inkFaint)
                 .lineLimit(1)
                 .frame(width: 54, alignment: .trailing)
 
             stabilityCapsule.frame(width: 106, alignment: .trailing)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, DMSpacing.sm + 2)
         .padding(.vertical, 7)
-        .background(isAlternate ? Color.secondary.opacity(0.045) : Color.clear)
+        .background(isAlternate ? DMColor.surface : Color.clear)
     }
 
     private var titleTooltip: String {
@@ -459,27 +474,21 @@ private struct LibraryReportTableRow: View {
     private var storeBadge: some View {
         let info = StorePill.info(row.storeSource)
         let label = info?.label ?? (row.storeSource.lowercased() == "standalone" ? "Standalone" : row.storeSource)
-        return Text(label)
-            .font(.system(size: 9.5, weight: info == nil ? .semibold : .bold, design: .rounded))
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .foregroundStyle(info == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
-            .background(info?.color ?? Color.secondary.opacity(0.14), in: Capsule())
+        return DMPill(text: label)
     }
 
     @ViewBuilder
     private var apiBadgesView: some View {
         let badges = Self.apiBadges(from: row.detectedAPIs)
         if badges.isEmpty {
-            Text("—").font(.caption).foregroundStyle(.tertiary)
+            Text("—").font(DMFont.rowCaption).foregroundStyle(DMColor.inkFaint)
         } else {
             HStack(spacing: 4) {
                 ForEach(Array(badges.prefix(2))) { BadgeView(badge: $0) }
                 if badges.count > 2 {
                     Text("+\(badges.count - 2)")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.pill.monospacedDigit())
+                        .foregroundStyle(DMColor.inkMuted)
                 }
             }
             .help(row.detectedAPIs.joined(separator: ", "))
@@ -490,43 +499,40 @@ private struct LibraryReportTableRow: View {
     private var profileBadgeView: some View {
         if let profileID = row.profileID {
             HStack(spacing: 3) {
-                Image(systemName: "checkmark.seal.fill").font(.system(size: 8.5))
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 8.5, weight: .semibold))
                 Text(profileID).lineLimit(1).truncationMode(.tail)
             }
-            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+            .font(DMFont.pill)
             .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .foregroundStyle(.indigo)
-            .background(Color.indigo.opacity(0.14), in: Capsule())
+            .padding(.vertical, 1.5)
+            .foregroundStyle(DMTone.neutral.foreground)
+            .background(DMTone.neutral.fill, in: RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous)
+                    .strokeBorder(DMTone.neutral.stroke, lineWidth: 1)
+            )
             .help("Community profile: \(profileID)")
         } else {
-            Text("—").font(.caption).foregroundStyle(.tertiary)
+            Text("—").font(DMFont.rowCaption).foregroundStyle(DMColor.inkFaint)
         }
     }
 
     private var stabilityCapsule: some View {
-        let color = stabilityColor
         let tooltip = row.successRatePercent.flatMap { $0.isFinite ? $0 : nil }.map { rate in
             "\(row.stabilityTier) (\(String(format: "%.1f%%", min(100.0, max(0.0, rate)))) launch success)"
         } ?? row.stabilityTier
-        return Text(row.stabilityTier)
-            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-            .lineLimit(1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
+        return DMPill(text: row.stabilityTier, tone: stabilityTone)
             .help(tooltip)
     }
 
-    private var stabilityColor: Color {
+    private var stabilityTone: DMTone {
         switch row.stabilityTier {
-        case GameStabilityTier.rockSolid.displayLabel: return .green
-        case GameStabilityTier.mostlyStable.displayLabel: return .blue
+        case GameStabilityTier.rockSolid.displayLabel: return .success
+        case GameStabilityTier.mostlyStable.displayLabel: return .accent
         case GameStabilityTier.needsAttention.displayLabel:
-            if let rate = row.successRatePercent, rate.isFinite, rate < 50.0 { return .red }
-            return .orange
-        default: return .gray
+            if let rate = row.successRatePercent, rate.isFinite, rate < 50.0 { return .danger }
+            return .warning
+        default: return .neutral
         }
     }
 
@@ -535,13 +541,13 @@ private struct LibraryReportTableRow: View {
         var seen = Set<String>()
         for raw in apis {
             let badge: LauncherBadge = switch raw.uppercased() {
-            case "D3D12", "DX12": LauncherBadge(text: "DX12", color: .purple)
-            case "D3D11", "DX11": LauncherBadge(text: "DX11", color: .blue)
-            case "D3D10", "DX10": LauncherBadge(text: "DX10", color: .teal)
-            case "D3D9", "DX9": LauncherBadge(text: "DX9", color: .orange)
-            case "VULKAN": LauncherBadge(text: "Vulkan", color: .red)
-            case "OPENGL": LauncherBadge(text: "OpenGL", color: .cyan)
-            default: LauncherBadge(text: raw, color: .secondary)
+            case "D3D12", "DX12": LauncherBadge(text: "DX12", color: DMColor.inkMuted)
+            case "D3D11", "DX11": LauncherBadge(text: "DX11", color: DMColor.inkMuted)
+            case "D3D10", "DX10": LauncherBadge(text: "DX10", color: DMColor.inkMuted)
+            case "D3D9", "DX9": LauncherBadge(text: "DX9", color: DMColor.inkMuted)
+            case "VULKAN": LauncherBadge(text: "Vulkan", color: DMColor.inkMuted)
+            case "OPENGL": LauncherBadge(text: "OpenGL", color: DMColor.inkMuted)
+            default: LauncherBadge(text: raw, color: DMColor.inkMuted)
             }
             if seen.insert(badge.text).inserted { out.append(badge) }
         }

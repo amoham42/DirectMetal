@@ -7,7 +7,8 @@ import SwiftUI
 
 private enum SaveBackupBannerTone: Equatable {
     case success, warning, error
-    var color: Color { self == .success ? .green : (self == .warning ? .orange : .red) }
+    var dmTone: DMTone { self == .success ? .success : (self == .warning ? .warning : .danger) }
+    var color: Color { dmTone.foreground }
     var icon: String { self == .success ? "checkmark.circle.fill" : (self == .warning ? "exclamationmark.triangle.fill" : "xmark.octagon.fill") }
 }
 
@@ -102,13 +103,13 @@ struct SaveBackupBrowserSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            headerBar; Divider()
-            VStack(alignment: .leading, spacing: 12) {
-                summaryStrip.padding(.horizontal, 22).padding(.top, 14)
-                if let banner = statusBanner { statusBannerView(banner).padding(.horizontal, 22) }
+            headerBar
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
+                summaryStrip.padding(.horizontal, DMSpacing.xl - 4).padding(.top, DMSpacing.lg)
+                if let banner = statusBanner { statusBannerView(banner).padding(.horizontal, DMSpacing.xl - 4) }
                 contentArea
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider(); footerBar
+            footerBar
         }
         .frame(minWidth: 680, idealWidth: 760, minHeight: 480, idealHeight: 560)
         .onAppear { if !hasLoaded && !isLoading { loadBackups() } }
@@ -129,41 +130,43 @@ struct SaveBackupBrowserSheet: View {
     // MARK: Header, summary, banner & footer
 
     private var headerBar: some View {
-        HStack(spacing: 10) {
-            Label("Save Backup Archives", systemImage: "archivebox").font(.title2.bold()).lineLimit(1)
-            Spacer(minLength: 8)
-            if vm.isRunning {
-                Label("Game Running", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                    .padding(.horizontal, 9).padding(.vertical, 3.5)
-                    .background(Color.orange.opacity(0.14), in: Capsule())
-                    .help("Restore is disabled while a game is running.")
+        DMSheetHeader(
+            title: "Save Backup Archives",
+            subtitle: "Browse, SHA-256 verify and restore Windows save backups",
+            systemImage: "archivebox"
+        ) {
+            HStack(spacing: DMSpacing.sm) {
+                if vm.isRunning {
+                    DMPill(text: "Game Running", systemImage: "play.circle.fill", tone: .warning)
+                        .help("Restore is disabled while a game is running.")
+                }
+                Button { loadBackups() } label: {
+                    if isLoading { HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Refreshing…") } }
+                    else { Label("Refresh", systemImage: "arrow.clockwise") }
+                }
+                .controlSize(.small).disabled(isLoading || isMutating)
+                .help("Rescan SaveBackups archives and managed prefixes")
+                Button { openBackupsFolder() } label: { Label("Open Folder", systemImage: "folder") }
+                    .controlSize(.small)
+                    .help("Reveal \(LaunchDiagnostics.redactHome(SaveBackupInspector.defaultBackupsDirectory.path)) in Finder")
             }
-            Button { loadBackups() } label: {
-                if isLoading { HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Refreshing…") } }
-                else { Label("Refresh", systemImage: "arrow.clockwise") }
-            }
-            .controlSize(.small).disabled(isLoading || isMutating)
-            .help("Rescan SaveBackups archives and managed prefixes")
-            Button { openBackupsFolder() } label: { Label("Open Folder", systemImage: "folder") }
-                .controlSize(.small)
-                .help("Reveal \(LaunchDiagnostics.redactHome(SaveBackupInspector.defaultBackupsDirectory.path)) in Finder")
         }
-        .padding(.horizontal, 22).padding(.vertical, 16)
     }
 
     private var summaryStrip: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 7) {
-                        Text("\(entries.count) archive\(entries.count == 1 ? "" : "s")").font(.title3.bold().monospacedDigit())
-                        Text("·").foregroundStyle(.tertiary)
-                        Text(SaveBackupDisplayFormat.byteSize(totalArchiveBytes)).font(.callout.weight(.semibold).monospacedDigit())
+        DMCard(padding: DMSpacing.md) {
+            VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+                HStack(alignment: .center, spacing: DMSpacing.sm) {
+                    HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm - 1) {
+                        Text("\(entries.count) archive\(entries.count == 1 ? "" : "s")")
+                            .font(.title3.bold().monospacedDigit()).foregroundStyle(DMColor.ink)
+                        Text("·").foregroundStyle(DMColor.inkFaint)
+                        Text(SaveBackupDisplayFormat.byteSize(totalArchiveBytes))
+                            .font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(DMColor.ink)
                     }
-                    pill("\(validCount) valid", color: .green)
-                    pill("\(invalidCount) invalid", color: invalidCount > 0 ? .red : .secondary)
-                    Spacer(minLength: 8)
+                    pill("\(validCount) valid", tone: .success)
+                    pill("\(invalidCount) invalid", tone: invalidCount > 0 ? .danger : .neutral)
+                    Spacer(minLength: DMSpacing.sm)
                     Picker("Prefix", selection: $selectedPrefixFilter) {
                         Text("All Prefixes").tag("")
                         ForEach(prefixFilterOptions, id: \.self) { Text($0).tag($0) }
@@ -173,47 +176,46 @@ struct SaveBackupBrowserSheet: View {
                 }
 
                 if showSearchField {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.callout)
+                    HStack(spacing: DMSpacing.sm) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(DMColor.inkMuted).font(.callout)
                         TextField("Filter archives by filename, prefix, or timestamp…", text: $searchText)
                             .textFieldStyle(.plain).font(.callout)
                         if !searchText.isEmpty {
-                            Text("\(filteredEntries.count) of \(entries.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            Text("\(filteredEntries.count) of \(entries.count)").font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
+                            Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DMColor.inkFaint) }
                                 .buttonStyle(.plain).help("Clear search")
                         }
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.secondary.opacity(0.18)))
+                    .padding(.horizontal, DMSpacing.md - 2).padding(.vertical, DMSpacing.xs + 1)
+                    .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(6)
         }
     }
 
     private func statusBannerView(_ banner: SaveBackupStatusBanner) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DMSpacing.sm) {
             Image(systemName: banner.tone.icon).foregroundStyle(banner.tone.color)
-            Text(banner.message).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+            Text(banner.message).font(.callout).foregroundStyle(DMColor.ink).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DMSpacing.sm)
             Button { statusBanner = nil } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary).help("Dismiss status message")
+                .buttonStyle(.plain).foregroundStyle(DMColor.inkMuted).help("Dismiss status message")
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(banner.tone.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(banner.tone.color.opacity(0.3)))
+        .padding(.horizontal, DMSpacing.md).padding(.vertical, DMSpacing.sm)
+        .background(banner.tone.dmTone.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous).strokeBorder(banner.tone.dmTone.stroke, lineWidth: 1))
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
+        DMSheetFooter {
             Text(LaunchDiagnostics.redactHome(SaveBackupInspector.defaultBackupsDirectory.path))
-                .font(.caption.monospaced()).foregroundStyle(.tertiary)
-                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-            Spacer(minLength: 12)
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(isMutating)
+                .font(.caption.monospaced()).foregroundStyle(DMColor.inkFaint)
+                .truncationMode(.middle).textSelection(.enabled)
+        } trailing: {
+            Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
+                .keyboardShortcut(.cancelAction).disabled(isMutating)
         }
-        .padding(.horizontal, 22).padding(.vertical, 12)
     }
 
     // MARK: Content list & archive row
@@ -221,32 +223,32 @@ struct SaveBackupBrowserSheet: View {
     @ViewBuilder
     private var contentArea: some View {
         if isLoading && !hasLoaded {
-            VStack(spacing: 10) {
+            VStack(spacing: DMSpacing.md - 2) {
                 ProgressView()
-                Text("Scanning save backup archives…").font(.callout).foregroundStyle(.secondary)
+                Text("Scanning save backup archives…").font(.callout).foregroundStyle(DMColor.inkMuted)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if entries.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "archivebox").font(.system(size: 34)).foregroundStyle(.tertiary)
-                Text("No Save Backup Archives Yet").font(.headline)
+            VStack(spacing: DMSpacing.sm) {
+                Image(systemName: "archivebox").font(.system(size: 34)).foregroundStyle(DMColor.inkFaint)
+                Text("No Save Backup Archives Yet").font(.headline).foregroundStyle(DMColor.ink)
                 Text("Pre-reset backups created by Backup Saves & Reset and archives exported via Prefix Manager → Backup Saves appear here for SHA-256 verification and restore.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+                    .font(.callout).foregroundStyle(DMColor.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 460)
                 Button { openBackupsFolder() } label: { Label("Open SaveBackups Folder", systemImage: "folder") }
-                    .controlSize(.small).padding(.top, 4)
+                    .controlSize(.small).padding(.top, DMSpacing.xs)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if filteredEntries.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal.decrease.circle").font(.system(size: 30)).foregroundStyle(.tertiary)
-                Text("No backup archives match the current filter.").font(.callout).foregroundStyle(.secondary)
+            VStack(spacing: DMSpacing.sm) {
+                Image(systemName: "line.3.horizontal.decrease.circle").font(.system(size: 30)).foregroundStyle(DMColor.inkFaint)
+                Text("No backup archives match the current filter.").font(.callout).foregroundStyle(DMColor.inkMuted)
                 if hasActiveFilters {
                     Button("Clear Filters") { selectedPrefixFilter = ""; searchText = "" }.buttonStyle(.link).font(.callout)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: DMSpacing.sm) {
                     ForEach(filteredEntries) { archiveRow($0) }
-                }.padding(.horizontal, 22).padding(.bottom, 16)
+                }.padding(.horizontal, DMSpacing.xl - 4).padding(.bottom, DMSpacing.lg)
             }
         }
     }
@@ -262,72 +264,70 @@ struct SaveBackupBrowserSheet: View {
                 : (!targetExists ? "Target prefix “\(target)” does not exist yet"
                     : "SHA-256 verify and restore saves into prefix “\(target)”"))
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: entry.manifestValid ? "archivebox.fill" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 16)).foregroundStyle(entry.manifestValid ? Color.accentColor.opacity(0.9) : Color.red)
-                    .frame(width: 20, alignment: .center)
+        return DMCard(padding: DMSpacing.md) {
+            VStack(alignment: .leading, spacing: DMSpacing.sm) {
+                HStack(alignment: .center, spacing: DMSpacing.md) {
+                    Image(systemName: entry.manifestValid ? "archivebox.fill" : "exclamationmark.triangle.fill")
+                        .font(.system(size: 16)).foregroundStyle(entry.manifestValid ? DMColor.accent : DMColor.danger)
+                        .frame(width: 20, alignment: .center)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(entry.fileName).font(.callout.monospaced().bold())
-                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        pill(entry.manifestValid ? "VALID" : "INVALID", color: entry.manifestValid ? .green : .red)
-                        if let prefix = entry.prefixName, !prefix.isEmpty { pill(prefix, color: .blue, monospaced: true) }
-                        else { pill("Unknown prefix", color: .secondary) }
-                        if let report { verificationBadge(report, entryID: entry.id, expanded: isExpanded) }
-                    }
-                    HStack(spacing: 6) {
-                        if let count = entry.fileCount {
-                            let payload = entry.totalPayloadBytes.map { " (\(SaveBackupDisplayFormat.byteSize($0)) payload)" } ?? ""
-                            Text("\(SaveBackupDisplayFormat.fileCount(count))\(payload)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            Text("·").font(.caption).foregroundStyle(.quaternary)
+                    VStack(alignment: .leading, spacing: DMSpacing.xs) {
+                        HStack(spacing: DMSpacing.sm - 2) {
+                            Text(entry.fileName).font(.callout.monospaced().bold()).foregroundStyle(DMColor.ink)
+                                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                            pill(entry.manifestValid ? "VALID" : "INVALID", tone: entry.manifestValid ? .success : .danger)
+                            if let prefix = entry.prefixName, !prefix.isEmpty { pill(prefix, tone: .neutral, monospaced: true) }
+                            else { pill("Unknown prefix", tone: .neutral) }
+                            if let report { verificationBadge(report, entryID: entry.id, expanded: isExpanded) }
                         }
-                        Text("\(SaveBackupDisplayFormat.byteSize(entry.archiveBytes)) archive").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        Text("·").font(.caption).foregroundStyle(.quaternary)
-                        Text(SaveBackupDisplayFormat.timestamp(exportedUtc: entry.exportedUtc, modifiedAt: entry.modifiedAt))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: DMSpacing.sm - 2) {
+                            if let count = entry.fileCount {
+                                let payload = entry.totalPayloadBytes.map { " (\(SaveBackupDisplayFormat.byteSize($0)) payload)" } ?? ""
+                                Text("\(SaveBackupDisplayFormat.fileCount(count))\(payload)").font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
+                                Text("·").font(.caption).foregroundStyle(DMColor.inkFaint)
+                            }
+                            Text("\(SaveBackupDisplayFormat.byteSize(entry.archiveBytes)) archive").font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
+                            Text("·").font(.caption).foregroundStyle(DMColor.inkFaint)
+                            Text(SaveBackupDisplayFormat.timestamp(exportedUtc: entry.exportedUtc, modifiedAt: entry.modifiedAt))
+                                .font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted).lineLimit(1)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
 
-                if busyEntryID == entry.id {
-                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text(busyActionLabel).font(.caption).foregroundStyle(.secondary) }
-                        .frame(minWidth: 150, alignment: .trailing)
-                } else {
-                    HStack(spacing: 6) {
-                        Button { verifyEntry(entry) } label: { Label("Verify SHA-256", systemImage: "checkmark.shield") }
-                            .controlSize(.small).disabled(isMutating)
-                            .help("Extract to temp staging and verify every payload file's SHA-256 digest")
-                        Button { pendingRestore = entry } label: { Label("Restore…", systemImage: "arrow.counterclockwise.circle") }
-                            .controlSize(.small).disabled(restoreDisabled).help(restoreHelp)
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.archivePath)]) } label: {
-                            Image(systemName: "folder")
-                        }.controlSize(.small).help("Reveal \(entry.fileName) in Finder")
+                    if busyEntryID == entry.id {
+                        HStack(spacing: DMSpacing.sm - 2) { ProgressView().controlSize(.small); Text(busyActionLabel).font(.caption).foregroundStyle(DMColor.inkMuted) }
+                            .frame(minWidth: 150, alignment: .trailing)
+                    } else {
+                        HStack(spacing: DMSpacing.sm - 2) {
+                            Button { verifyEntry(entry) } label: { Label("Verify SHA-256", systemImage: "checkmark.shield") }
+                                .controlSize(.small).disabled(isMutating)
+                                .help("Extract to temp staging and verify every payload file's SHA-256 digest")
+                            Button { pendingRestore = entry } label: { Label("Restore…", systemImage: "arrow.counterclockwise.circle") }
+                                .controlSize(.small).disabled(restoreDisabled).help(restoreHelp)
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.archivePath)]) } label: {
+                                Image(systemName: "folder")
+                            }.controlSize(.small).help("Reveal \(entry.fileName) in Finder")
+                        }
                     }
                 }
-            }
 
-            if !entry.manifestValid, let err = entry.errorMessage, !err.isEmpty {
-                Text(LaunchDiagnostics.redactHome(err)).font(.caption).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 32)
-            }
-            if let report, !report.isValid, isExpanded {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(report.issues.enumerated()), id: \.offset) { idx, issue in
-                        Text("\(idx + 1). \(LaunchDiagnostics.redactHome(issue))")
-                            .font(.caption.monospaced()).foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    }
+                if !entry.manifestValid, let err = entry.errorMessage, !err.isEmpty {
+                    Text(LaunchDiagnostics.redactHome(err)).font(.caption).foregroundStyle(DMColor.danger)
+                        .fixedSize(horizontal: false, vertical: true).padding(.leading, 32)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.red.opacity(0.22)))
-                .padding(.leading, 32)
+                if let report, !report.isValid, isExpanded {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(report.issues.enumerated()), id: \.offset) { idx, issue in
+                            Text("\(idx + 1). \(LaunchDiagnostics.redactHome(issue))")
+                                .font(.caption.monospaced()).foregroundStyle(DMColor.danger)
+                                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(DMSpacing.sm)
+                    .background(DMTone.danger.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
+                    .padding(.leading, 32)
+                }
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.secondary.opacity(0.12)))
         .help(LaunchDiagnostics.redactHome(entry.archivePath))
     }
 
@@ -335,27 +335,18 @@ struct SaveBackupBrowserSheet: View {
     private func verificationBadge(_ report: SaveBackupVerificationReport, entryID: String, expanded: Bool) -> some View {
         if report.isValid {
             let total = report.manifest?.fileCount ?? report.verifiedFileCount
-            pill("Verified \(report.verifiedFileCount)/\(total) SHA-256", color: .green)
+            pill("Verified \(report.verifiedFileCount)/\(total) SHA-256", tone: .success)
         } else {
             let n = report.issues.count
             Button { if expanded { expandedIssueIDs.remove(entryID) } else { expandedIssueIDs.insert(entryID) } } label: {
-                HStack(spacing: 3) {
-                    Text("\(n) issue\(n == 1 ? "" : "s")")
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
-                }
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .padding(.horizontal, 6).padding(.vertical, 1.5)
-                .foregroundStyle(.red).background(Color.red.opacity(0.15), in: Capsule())
+                DMPill(text: "\(n) issue\(n == 1 ? "" : "s")", systemImage: expanded ? "chevron.up" : "chevron.down", tone: .danger)
             }
             .buttonStyle(.plain).help(expanded ? "Hide verification issues" : "Show verification issues")
         }
     }
 
-    private func pill(_ text: String, color: Color, monospaced: Bool = false) -> some View {
-        Text(text)
-            .font(.system(size: 9.5, weight: monospaced ? .semibold : .bold, design: monospaced ? .monospaced : .rounded))
-            .padding(.horizontal, 6).padding(.vertical, 1.5)
-            .foregroundStyle(color).background(color.opacity(0.15), in: Capsule()).lineLimit(1)
+    private func pill(_ text: String, tone: DMTone, monospaced: Bool = false) -> some View {
+        DMPill(text: text, tone: tone, monospaced: monospaced)
     }
 
     // MARK: Actions

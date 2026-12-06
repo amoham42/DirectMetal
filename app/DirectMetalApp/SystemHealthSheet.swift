@@ -33,9 +33,17 @@ enum DoctorCheckSeverity: String, Sendable {
 
     var color: Color {
         switch self {
-        case .ok: return .green
-        case .warn: return .orange
-        case .fail: return .red
+        case .ok: return DMColor.success
+        case .warn: return DMColor.warning
+        case .fail: return DMColor.danger
+        }
+    }
+
+    var tone: DMTone {
+        switch self {
+        case .ok: return .success
+        case .warn: return .warning
+        case .fail: return .danger
         }
     }
 
@@ -384,7 +392,6 @@ struct SystemHealthSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
-            Divider()
             Group {
                 switch selectedTab {
                 case .doctor:
@@ -416,7 +423,6 @@ struct SystemHealthSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
             footerBar
         }
         .frame(minWidth: 700, idealWidth: 760, minHeight: 500, idealHeight: 580)
@@ -444,12 +450,11 @@ struct SystemHealthSheet: View {
     // MARK: Header & footer
 
     private var headerBar: some View {
-        HStack(spacing: 14) {
-            Label("System Health & Shader Cache", systemImage: "stethoscope")
-                .font(.title2.bold())
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            Spacer(minLength: 12)
+        DMSheetHeader(
+            title: "System Health & Shader Cache",
+            subtitle: "Read-only diagnostics, cache maintenance, storage & benchmarks",
+            systemImage: "stethoscope"
+        ) {
             Picker("Section", selection: $selectedTab) {
                 ForEach(SystemHealthTab.allCases) { tab in
                     Text(tab.rawValue).tag(tab)
@@ -457,79 +462,63 @@ struct SystemHealthSheet: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            .frame(width: 390)
+            .frame(width: 360)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            switch selectedTab {
-            case .doctor:
-                if let snap = doctorSnapshot {
-                    HStack(spacing: 6) {
-                        Image(systemName: snap.overallSeverity.iconName)
-                            .foregroundStyle(snap.overallSeverity.color)
-                        Text("v\(snap.appVersion) · \(snap.overallLabel)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text("Read-only system health probe — nothing on disk is modified.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            case .shaderCache:
-                Text(LaunchDiagnostics.redactHome(cacheSnapshot?.rootPath ?? RuntimeLauncher.shaderCacheRoot().path))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-            case .storage:
-                if let rep = storageReport {
-                    Text("Total \(StorageFootprintAnalyzer.formatBytes(rep.totalBytes)) · Reclaimable \(StorageFootprintAnalyzer.formatBytes(rep.totalReclaimableBytes)) across \(rep.categories.count) categories")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text("Symlink-safe disk footprint audit across prefixes, caches, backups & runtimes.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            case .benchmark:
-                if let card = benchmarkScorecard {
-                    HStack(spacing: 6) {
-                        Image(systemName: "cpu")
-                            .foregroundStyle(.secondary)
-                        Text("\(card.gpuName) (\(card.gpuFamily)) · \(String(format: "%.1f", card.workingSetGiB)) GiB UMA · \(card.supportsMetal4 ? "Metal 4" : "Metal 3") · macOS \(card.macosVersion) (\(card.macosBuild))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        Image(systemName: "cpu")
-                            .foregroundStyle(.secondary)
-                        Text("\(vm.gpuInfo.gpuName) (\(vm.gpuInfo.gpuFamily)) · \(String(format: "%.1f", vm.gpuInfo.workingSetGiB)) GiB UMA · macOS \(vm.gpuInfo.macosVersion) (\(vm.gpuInfo.macosBuild))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                }
-            }
-            Spacer(minLength: 12)
+        DMSheetFooter {
+            footerStatus
+        } trailing: {
             Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
                 .disabled(isPruningCaches)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private var footerStatus: some View {
+        switch selectedTab {
+        case .doctor:
+            if let snap = doctorSnapshot {
+                HStack(spacing: DMSpacing.xs + 2) {
+                    DMStatusDot(tone: snap.overallSeverity.tone)
+                    Text("v\(snap.appVersion) · \(snap.overallLabel)")
+                        .monospacedDigit()
+                }
+            } else {
+                Text("Read-only system health probe — nothing on disk is modified.")
+            }
+        case .shaderCache:
+            Text(LaunchDiagnostics.redactHome(cacheSnapshot?.rootPath ?? RuntimeLauncher.shaderCacheRoot().path))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(DMColor.inkFaint)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        case .storage:
+            if let rep = storageReport {
+                Text("Total \(StorageFootprintAnalyzer.formatBytes(rep.totalBytes)) · Reclaimable \(StorageFootprintAnalyzer.formatBytes(rep.totalReclaimableBytes)) across \(rep.categories.count) categories")
+                    .monospacedDigit()
+            } else {
+                Text("Symlink-safe disk footprint audit across prefixes, caches, backups & runtimes.")
+            }
+        case .benchmark:
+            HStack(spacing: DMSpacing.xs + 2) {
+                Image(systemName: "cpu")
+                    .foregroundStyle(DMColor.inkFaint)
+                Group {
+                    if let card = benchmarkScorecard {
+                        Text("\(card.gpuName) (\(card.gpuFamily)) · \(String(format: "%.1f", card.workingSetGiB)) GiB UMA · \(card.supportsMetal4 ? "Metal 4" : "Metal 3") · macOS \(card.macosVersion) (\(card.macosBuild))")
+                    } else {
+                        Text("\(vm.gpuInfo.gpuName) (\(vm.gpuInfo.gpuFamily)) · \(String(format: "%.1f", vm.gpuInfo.workingSetGiB)) GiB UMA · macOS \(vm.gpuInfo.macosVersion) (\(vm.gpuInfo.macosBuild))")
+                    }
+                }
+                .monospacedDigit()
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+            }
+        }
     }
 }
 
@@ -543,27 +532,48 @@ struct SystemDoctorTab: View {
     @State private var copiedDiagnostics: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: DMSpacing.md) {
             doctorActionBar
-                .padding(.horizontal, 22)
-                .padding(.top, 14)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.top, DMSpacing.lg)
 
             if let snap = doctorSnapshot {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(snap.checks) { item in
-                            DoctorCheckRow(item: item)
+                    DMSection(
+                        title: "Diagnostics",
+                        systemImage: "checklist",
+                        caption: "\(snap.checks.count) read-only checks"
+                    ) {
+                        HStack(spacing: DMSpacing.xs + 2) {
+                            DMPill(text: "\(snap.passedCount) OK", tone: snap.passedCount > 0 ? .success : .neutral)
+                            if snap.warningCount > 0 {
+                                DMPill(text: "\(snap.warningCount) WARN", tone: .warning)
+                            }
+                            if snap.failureCount > 0 {
+                                DMPill(text: "\(snap.failureCount) FAIL", tone: .danger)
+                            }
+                        }
+                    } content: {
+                        DMCard(padding: 0) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(snap.checks.enumerated()), id: \.element.id) { index, item in
+                                    DoctorCheckRow(item: item)
+                                    if index < snap.checks.count - 1 {
+                                        DMHairline().padding(.leading, DMSpacing.lg + 26)
+                                    }
+                                }
+                            }
                         }
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 16)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.bottom, DMSpacing.lg)
                 }
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: DMSpacing.md) {
                     ProgressView()
                     Text("Running 9-point Apple Silicon, runtime, display & security diagnostics…")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -571,26 +581,33 @@ struct SystemDoctorTab: View {
     }
 
     private var doctorActionBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DMSpacing.sm) {
             if let snap = doctorSnapshot {
-                HStack(spacing: 6) {
+                HStack(spacing: DMSpacing.sm) {
                     Image(systemName: snap.overallSeverity.iconName)
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(snap.overallSeverity.color)
                     Text(snap.overallLabel)
-                        .font(.callout.weight(.semibold))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(DMColor.ink)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(snap.overallSeverity.color.opacity(0.12), in: Capsule())
+                .padding(.horizontal, DMSpacing.sm + 2)
+                .padding(.vertical, DMSpacing.xs + 1)
+                .background(snap.overallSeverity.tone.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous)
+                        .strokeBorder(snap.overallSeverity.tone.stroke, lineWidth: 1)
+                )
             } else if isRunningDoctor {
-                HStack(spacing: 6) {
+                HStack(spacing: DMSpacing.xs + 2) {
                     ProgressView().controlSize(.small)
                     Text("Checking system…")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                 }
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DMSpacing.sm)
             Button {
                 refreshDoctor()
             } label: {
@@ -603,6 +620,7 @@ struct SystemDoctorTab: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
             }
+            .buttonStyle(DMSecondaryButtonStyle())
             .disabled(isRunningDoctor)
             .help("Re-run all 9 read-only system health diagnostics")
 
@@ -614,7 +632,7 @@ struct SystemDoctorTab: View {
                     systemImage: copiedDiagnostics ? "checkmark" : "doc.on.doc"
                 )
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(DMSecondaryButtonStyle())
             .disabled(doctorSnapshot == nil)
             .help("Copy a GitHub-ready Markdown report with your home path redacted to ~")
         }
@@ -652,54 +670,46 @@ private struct DoctorCheckRow: View {
     let item: DoctorCheckItem
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: DMSpacing.md - 2) {
             Image(systemName: item.severity.iconName)
-                .font(.system(size: 16))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(item.severity.color)
-                .frame(width: 20, alignment: .center)
+                .frame(width: 16, alignment: .center)
                 .padding(.top, 1)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: DMSpacing.xxs + 1) {
+                HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
                     Text(item.title)
-                        .font(.callout.weight(.semibold))
-                    Spacer(minLength: 8)
-                    Text(item.severity.tag)
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .foregroundStyle(item.severity.color)
-                        .background(item.severity.color.opacity(0.14), in: Capsule())
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                    Spacer(minLength: DMSpacing.sm)
+                    DMPill(text: item.severity.tag, tone: item.severity.tone)
                 }
                 Text(item.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
 
                 if let hint = item.remediation, !hint.isEmpty {
-                    HStack(alignment: .top, spacing: 5) {
+                    HStack(alignment: .top, spacing: DMSpacing.xs + 1) {
                         Image(systemName: "arrow.turn.down.right")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(DMColor.warning)
                             .padding(.top, 1.5)
                         Text(hint)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.warning)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
-                    .padding(.top, 2)
+                    .padding(.top, DMSpacing.xxs)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, DMSpacing.lg)
+        .padding(.vertical, DMSpacing.md - 1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.12))
-        )
     }
 }

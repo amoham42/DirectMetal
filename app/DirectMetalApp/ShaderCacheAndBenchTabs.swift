@@ -95,19 +95,22 @@ struct ShaderCacheMaintenanceTab: View {
     @State private var verificationReport: ShaderCacheVerificationReport? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: DMSpacing.md) {
             cacheSummaryHeader
-                .padding(.horizontal, 22)
-                .padding(.top, 14)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.top, DMSpacing.lg)
 
             if let banner = cacheBanner {
-                HStack(spacing: 8) {
+                let tone: DMTone = banner.isError ? .warning : .success
+                HStack(spacing: DMSpacing.sm) {
                     Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(banner.isError ? Color.orange : Color.green)
+                        .foregroundStyle(tone.foreground)
                     Text(banner.message)
-                        .font(.callout)
+                        .font(DMFont.rowLabel)
+                        .monospacedDigit()
+                        .foregroundStyle(DMColor.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: DMSpacing.sm)
                     if let report = verificationReport, !report.isHealthy {
                         Button {
                             quarantineCorruptShaderFiles(report)
@@ -115,8 +118,8 @@ struct ShaderCacheMaintenanceTab: View {
                             Label("Quarantine \(report.issues.count)", systemImage: "bandage")
                         }
                         .controlSize(.small)
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
+                        .buttonStyle(.bordered)
+                        .tint(DMColor.warning)
                         .disabled(isVerifyingCache || isPruningCaches)
                         .help("Move corrupt or broken shader files into _quarantine without deleting healthy caches")
                     }
@@ -124,52 +127,61 @@ struct ShaderCacheMaintenanceTab: View {
                         cacheBanner = nil
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: 10, weight: .semibold))
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DMColor.inkMuted)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(
-                    (banner.isError ? Color.orange : Color.green).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
+                .padding(.horizontal, DMSpacing.md)
+                .padding(.vertical, DMSpacing.sm)
+                .background(tone.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder((banner.isError ? Color.orange : Color.green).opacity(0.3))
+                    RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
+                        .strokeBorder(tone.stroke, lineWidth: 1)
                 )
-                .padding(.horizontal, 22)
+                .padding(.horizontal, DMSpacing.xl - 4)
             }
 
             if isLoadingCaches && cacheSnapshot == nil {
-                VStack(spacing: 10) {
+                VStack(spacing: DMSpacing.md) {
                     ProgressView()
                     Text("Scanning local Metal shader caches…")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let snap = cacheSnapshot, !snap.entries.isEmpty {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(snap.entries) { entry in
-                            ShaderCacheEntryRow(entry: entry)
+                    DMSection(
+                        "Cache Directories",
+                        systemImage: "square.stack.3d.up",
+                        caption: "\(snap.entries.count) director\(snap.entries.count == 1 ? "y" : "ies")"
+                    ) {
+                        DMCard(padding: 0) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(snap.entries.enumerated()), id: \.element.id) { index, entry in
+                                    ShaderCacheEntryRow(entry: entry)
+                                    if index < snap.entries.count - 1 {
+                                        DMHairline().padding(.leading, DMSpacing.lg + 28)
+                                    }
+                                }
+                            }
                         }
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 16)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, DMSpacing.xs)
+                    .padding(.bottom, DMSpacing.lg)
                 }
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: DMSpacing.sm) {
                     Image(systemName: "square.stack.3d.up.slash")
-                        .font(.system(size: 34))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 30, weight: .light))
+                        .foregroundStyle(DMColor.inkFaint)
                     Text("No Local Shader Caches Yet")
-                        .font(.headline)
+                        .font(.system(size: 14, weight: .semibold))
                     Text("Compiled Metal shader pipelines will appear here after you launch a game or import a verified .dmcache.tar.gz archive.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 420)
                 }
@@ -186,96 +198,101 @@ struct ShaderCacheMaintenanceTab: View {
         let staleCount = cacheSnapshot?.staleCount ?? 0
         let hostKey = cacheSnapshot?.hostCacheKey ?? vm.gpuInfo.cacheKey
 
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return DMSection(title: "Shader Cache", systemImage: "internaldrive") {
+            Button {
+                refreshShaderCaches()
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.borderless)
+            .disabled(isLoadingCaches || isPruningCaches)
+            .help("Rescan local shader cache directories")
+        } content: {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.md) {
+                    VStack(alignment: .leading, spacing: DMSpacing.xs) {
+                        HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
                             Text("\(totalMiB) MiB")
-                                .font(.title3.bold().monospacedDigit())
+                                .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(DMColor.ink)
                             Text("across \(entryCount) director\(entryCount == 1 ? "y" : "ies") (\(totalFiles) file\(totalFiles == 1 ? "" : "s"))")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                                .font(DMFont.rowLabel)
+                                .monospacedDigit()
+                                .foregroundStyle(DMColor.inkMuted)
                         }
                         if staleCount > 0 {
                             Label(
                                 "\(reclaimableMiB) MiB reclaimable from \(staleCount) stale macOS build cache\(staleCount == 1 ? "" : "s")",
                                 systemImage: "sparkles"
                             )
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(DMColor.warning)
                         } else {
                             Label(
                                 "0.00 MiB reclaimable — no stale macOS build caches",
                                 systemImage: "checkmark.circle"
                             )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(DMFont.rowCaption.monospacedDigit())
+                            .foregroundStyle(DMColor.inkMuted)
                         }
                     }
-                    Spacer(minLength: 8)
-                    Button {
-                        refreshShaderCaches()
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .controlSize(.small)
-                    .disabled(isLoadingCaches || isPruningCaches)
-                    .help("Rescan local shader cache directories")
-                }
 
-                HStack(spacing: 8) {
-                    Button {
-                        pruneStaleCaches()
-                    } label: {
-                        if isPruningCaches {
-                            HStack(spacing: 5) {
-                                ProgressView().controlSize(.mini)
-                                Text("Pruning…")
+                    DMHairline()
+
+                    HStack(spacing: DMSpacing.sm) {
+                        Button(role: .destructive) {
+                            pruneStaleCaches()
+                        } label: {
+                            if isPruningCaches {
+                                HStack(spacing: 5) {
+                                    ProgressView().controlSize(.mini)
+                                    Text("Pruning…")
+                                }
+                            } else {
+                                Label("Prune Stale Builds", systemImage: "trash")
                             }
-                        } else {
-                            Label("Prune Stale Builds", systemImage: "trash")
                         }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-                    .disabled(staleCount == 0 || isPruningCaches || isLoadingCaches)
-                    .help(staleCount == 0
-                          ? "No stale macOS build caches to prune"
-                          : "Remove \(staleCount) stale build cache\(staleCount == 1 ? "" : "s") (\(reclaimableMiB) MiB); current and generic caches are kept")
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .disabled(staleCount == 0 || isPruningCaches || isLoadingCaches)
+                        .help(staleCount == 0
+                              ? "No stale macOS build caches to prune"
+                              : "Remove \(staleCount) stale build cache\(staleCount == 1 ? "" : "s") (\(reclaimableMiB) MiB); current and generic caches are kept")
 
-                    Button {
-                        verifyShaderCacheIntegrity()
-                    } label: {
-                        if isVerifyingCache {
-                            HStack(spacing: 5) {
-                                ProgressView().controlSize(.mini)
-                                Text("Verifying…")
+                        Button {
+                            verifyShaderCacheIntegrity()
+                        } label: {
+                            if isVerifyingCache {
+                                HStack(spacing: 5) {
+                                    ProgressView().controlSize(.mini)
+                                    Text("Verifying…")
+                                }
+                            } else {
+                                Label("Verify Integrity", systemImage: "checkmark.shield")
                             }
-                        } else {
-                            Label("Verify Integrity", systemImage: "checkmark.shield")
                         }
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .disabled(isVerifyingCache || isPruningCaches || isLoadingCaches)
+                        .help("Scan local shader caches for zero-byte, truncated, invalid .metallib, or broken symlink files")
+
+                        Button {
+                            revealShaderCacheInFinder()
+                        } label: {
+                            Label("Reveal in Finder", systemImage: "folder")
+                        }
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .help("Open the DirectMetal shader cache directory in Finder")
+
+                        Spacer(minLength: DMSpacing.sm)
+
+                        Text("Host key: \(hostKey)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(DMColor.inkFaint)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
                     }
-                    .disabled(isVerifyingCache || isPruningCaches || isLoadingCaches)
-                    .help("Scan local shader caches for zero-byte, truncated, invalid .metallib, or broken symlink files")
-
-                    Button {
-                        revealShaderCacheInFinder()
-                    } label: {
-                        Label("Reveal Folder in Finder", systemImage: "folder")
-                    }
-                    .help("Open the DirectMetal shader cache directory in Finder")
-
-                    Spacer(minLength: 8)
-
-                    Text("Host key: \(hostKey)")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .textSelection(.enabled)
                 }
             }
-            .padding(6)
         }
     }
 
@@ -393,68 +410,71 @@ struct AppleSiliconBenchmarkTab: View {
 
     var body: some View {
         let gridColumns = [
-            GridItem(.flexible(), spacing: 12),
-            GridItem(.flexible(), spacing: 12),
+            GridItem(.flexible(), spacing: DMSpacing.md),
+            GridItem(.flexible(), spacing: DMSpacing.md),
         ]
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: DMSpacing.md) {
             benchmarkHeader
-                .padding(.horizontal, 22)
-                .padding(.top, 14)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.top, DMSpacing.lg)
 
             if isRunningBenchmark && benchmarkScorecard == nil {
-                VStack(spacing: 10) {
+                VStack(spacing: DMSpacing.md) {
                     ProgressView()
                     Text("Running on-device Apple Silicon microbenchmarks…")
-                        .font(.callout.weight(.medium))
+                        .font(.system(size: 13, weight: .medium))
                     Text("Measuring Metal UMA compute bandwidth, APFS CoW clonefile(2), CryptoKit SHA-256 & PE32+ cache (~1 s)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkMuted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 460)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let card = benchmarkScorecard {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        LazyVGrid(columns: gridColumns, spacing: 12) {
-                            ForEach(card.metrics, id: \.id) { metric in
-                                let delta = comparisonReport?.deltas.first(where: { $0.id == metric.id })
-                                BenchmarkMetricCard(metric: metric, delta: delta)
-                            }
-                        }
-                        .opacity(isRunningBenchmark ? 0.6 : 1.0)
-                        .overlay {
-                            if isRunningBenchmark {
-                                HStack(spacing: 8) {
-                                    ProgressView().controlSize(.small)
-                                    Text("Running benchmark…")
-                                        .font(.callout.weight(.medium))
+                    VStack(alignment: .leading, spacing: DMSpacing.lg) {
+                        DMSection("Results", systemImage: "chart.bar", caption: "\(card.metrics.count) subsystems") {
+                            LazyVGrid(columns: gridColumns, spacing: DMSpacing.md) {
+                                ForEach(card.metrics, id: \.id) { metric in
+                                    let delta = comparisonReport?.deltas.first(where: { $0.id == metric.id })
+                                    BenchmarkMetricCard(metric: metric, delta: delta)
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(.regularMaterial, in: Capsule())
-                                .overlay(
-                                    Capsule().strokeBorder(Color.secondary.opacity(0.2))
-                                )
+                            }
+                            .opacity(isRunningBenchmark ? 0.6 : 1.0)
+                            .overlay {
+                                if isRunningBenchmark {
+                                    HStack(spacing: DMSpacing.sm) {
+                                        ProgressView().controlSize(.small)
+                                        Text("Running benchmark…")
+                                            .font(.system(size: 13, weight: .medium))
+                                    }
+                                    .padding(.horizontal, DMSpacing.md + 2)
+                                    .padding(.vertical, DMSpacing.sm)
+                                    .background(.regularMaterial, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(DMColor.hairline, lineWidth: 1))
+                                }
                             }
                         }
 
-                        BenchmarkHostFooter(card: card)
+                        DMSection("Host", systemImage: "cpu") {
+                            BenchmarkHostFooter(card: card)
+                        }
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 16)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, DMSpacing.xs)
+                    .padding(.bottom, DMSpacing.lg)
                 }
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: DMSpacing.sm) {
                     Image(systemName: "speedometer")
-                        .font(.system(size: 36))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 30, weight: .light))
+                        .foregroundStyle(DMColor.inkFaint)
                     Text("Ready to Benchmark This Mac")
-                        .font(.headline)
+                        .font(.system(size: 14, weight: .semibold))
                     Text("Click Run Benchmark to measure Metal UMA zero-copy bandwidth, APFS CoW clone latency, ARMv8 SHA-256 speed, and cached PE32+ inspection in ~1 second.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 460)
                 }
@@ -483,57 +503,57 @@ struct AppleSiliconBenchmarkTab: View {
     }
 
     private var benchmarkHeader: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("On-Device Apple Silicon Microbenchmarks", systemImage: "speedometer")
-                        .font(.headline)
+        DMSection("Microbenchmarks", systemImage: "speedometer") {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.md) {
                     Text("Measures Metal UMA zero-copy compute bandwidth, APFS CoW clonefile(2) latency, ARMv8 CryptoKit SHA-256 verification speed, and cached PE32+ inspection latency — runs in ~1 second with no external binaries.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
-                }
 
-                HStack(spacing: 8) {
-                    Button {
-                        runBenchmark()
-                    } label: {
-                        if isRunningBenchmark {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.mini)
-                                Text("Running…")
+                    DMHairline()
+
+                    HStack(spacing: DMSpacing.sm) {
+                        Button {
+                            runBenchmark()
+                        } label: {
+                            if isRunningBenchmark {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.mini)
+                                    Text("Running…")
+                                }
+                            } else {
+                                Label("Run Benchmark", systemImage: "play.fill")
                             }
-                        } else {
-                            Label("Run Benchmark", systemImage: "play.fill")
                         }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isRunningBenchmark)
-                    .help("Run all 4 on-device Apple Silicon microbenchmarks (~1 second)")
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .disabled(isRunningBenchmark)
+                        .help("Run all 4 on-device Apple Silicon microbenchmarks (~1 second)")
 
-                    Button {
-                        copyBenchmarkMarkdown()
-                    } label: {
-                        Label(
-                            copiedBenchmark ? "Copied" : "Copy Markdown Scorecard",
-                            systemImage: copiedBenchmark ? "checkmark" : "doc.on.doc"
-                        )
-                    }
-                    .disabled(benchmarkScorecard == nil || isRunningBenchmark)
-                    .help("Copy a GitHub-ready Markdown scorecard matching `DirectMetal bench --markdown`")
+                        Button {
+                            copyBenchmarkMarkdown()
+                        } label: {
+                            Label(
+                                copiedBenchmark ? "Copied" : "Copy Markdown Scorecard",
+                                systemImage: copiedBenchmark ? "checkmark" : "doc.on.doc"
+                            )
+                        }
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .disabled(benchmarkScorecard == nil || isRunningBenchmark)
+                        .help("Copy a GitHub-ready Markdown scorecard matching `DirectMetal bench --markdown`")
 
-                    Spacer(minLength: 8)
+                        Spacer(minLength: DMSpacing.sm)
 
-                    if let card = benchmarkScorecard {
-                        let histSuffix = historyCount > 1 ? " · \(historyCount) runs saved" : ""
-                        Text("v\(card.appVersion) · \(card.metrics.count) metrics\(histSuffix)")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
+                        if let card = benchmarkScorecard {
+                            let histSuffix = historyCount > 1 ? " · \(historyCount) runs saved" : ""
+                            Text("v\(card.appVersion) · \(card.metrics.count) metrics\(histSuffix)")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(DMColor.inkFaint)
+                                .lineLimit(1)
+                        }
                     }
                 }
             }
-            .padding(6)
         }
     }
 
@@ -580,51 +600,49 @@ private struct ShaderCacheEntryRow: View {
 
     private var badge: (label: String, color: Color) {
         if !entry.isKnownKeyedEntry {
-            return ("Generic", .secondary)
+            return ("Generic", DMColor.inkMuted)
         }
-        return entry.matchesHostCacheKey ? ("Current", .green) : ("Stale Build", .orange)
+        return entry.matchesHostCacheKey ? ("Current", DMColor.success) : ("Stale Build", DMColor.warning)
+    }
+
+    private var badgeTone: DMTone {
+        if !entry.isKnownKeyedEntry { return .neutral }
+        return entry.matchesHostCacheKey ? .success : .warning
     }
 
     var body: some View {
         let mib = String(format: "%.2f MiB", Double(entry.totalBytes) / (1024.0 * 1024.0))
-        HStack(spacing: 12) {
-            Image(systemName: "folder.fill")
-                .foregroundStyle(badge.color.opacity(0.85))
-                .frame(width: 18)
+        HStack(spacing: DMSpacing.md) {
+            Image(systemName: "folder")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(DMColor.inkFaint)
+                .frame(width: 16)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DMSpacing.xxs) {
                 Text(entry.name)
-                    .font(.callout.monospaced())
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(DMColor.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                 Text("\(entry.fileCount) file\(entry.fileCount == 1 ? "" : "s")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.inkMuted)
             }
 
-            Spacer(minLength: 10)
+            Spacer(minLength: DMSpacing.md)
 
             Text(mib)
-                .font(.callout.monospacedDigit().weight(.medium))
-                .foregroundStyle(.primary)
+                .font(DMFont.metric)
+                .foregroundStyle(DMColor.ink)
 
-            Text(badge.label)
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2.5)
-                .foregroundStyle(badge.color)
-                .background(badge.color.opacity(0.14), in: Capsule())
-                .frame(minWidth: 74, alignment: .center)
+            DMPill(text: badge.label, tone: badgeTone)
+                .frame(minWidth: 74, alignment: .trailing)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, DMSpacing.lg)
+        .padding(.vertical, DMSpacing.sm + 1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.12))
-        )
         .help(entry.path)
     }
 }
@@ -638,79 +656,79 @@ private struct BenchmarkMetricCard: View {
         let sign = pct >= 0 ? "+" : ""
         let text = String(format: "%@%.1f%% vs prev", sign, pct)
         switch d.trend {
-        case .improved: return (text, .green)
-        case .regressed: return (text, .orange)
-        case .unchanged: return (text, .secondary)
+        case .improved: return (text, DMColor.success)
+        case .regressed: return (text, DMColor.warning)
+        case .unchanged: return (text, DMColor.inkMuted)
         case .noBaseline: return nil
+        }
+    }
+
+    private var deltaTone: DMTone {
+        switch delta?.trend {
+        case .improved: return .success
+        case .regressed: return .warning
+        default: return .neutral
         }
     }
 
     private var visualStyle: (icon: String, tint: Color) {
         switch metric.id {
         case "metal_uma_bandwidth":
-            return ("memorychip", .blue)
+            return ("memorychip", DMColor.accent)
         case "apfs_cow_clone":
-            return ("doc.on.doc.fill", .purple)
+            return ("doc.on.doc", DMColor.accent)
         case "sha256_verify_throughput":
-            return ("checkmark.shield.fill", .green)
+            return ("checkmark.shield", DMColor.accent)
         case "pe_inspector_cached":
-            return ("bolt.fill", .orange)
+            return ("bolt", DMColor.accent)
         default:
-            return ("speedometer", .accentColor)
+            return ("speedometer", DMColor.accent)
         }
     }
 
     var body: some View {
         let style = visualStyle
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: style.icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(style.tint)
-                    .frame(width: 26, height: 26)
-                    .background(style.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        DMCard {
+            VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+                HStack(spacing: DMSpacing.sm) {
+                    Image(systemName: style.icon)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(style.tint)
+                        .frame(width: 24, height: 24)
+                        .background(DMColor.accentSurface, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
 
-                Text(metric.label)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(metric.value) \(metric.unit)")
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .textSelection(.enabled)
-
-                if let pill = deltaPill {
-                    Text(pill.label)
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(pill.color)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(pill.color.opacity(0.14), in: Capsule())
-                        .fixedSize()
+                    Text(metric.label)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+
+                HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
+                    Text("\(metric.value) \(metric.unit)")
+                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(DMColor.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .textSelection(.enabled)
+
+                    if let pill = deltaPill {
+                        DMPill(text: pill.label, tone: deltaTone, monospaced: true)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                Text(metric.detail)
+                    .font(DMFont.rowCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
-
-            Spacer(minLength: 0)
-
-            Text(metric.detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+            .frame(maxWidth: .infinity, minHeight: 90, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 118, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.14))
-        )
+        .frame(maxHeight: .infinity)
     }
 }
 
@@ -718,39 +736,28 @@ private struct BenchmarkHostFooter: View {
     let card: BenchmarkScorecard
 
     var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "cpu")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("\(card.gpuName) (\(card.gpuFamily))")
-                    .font(.caption.weight(.semibold))
+        DMCard(padding: DMSpacing.md) {
+            HStack(spacing: DMSpacing.md) {
+                HStack(spacing: DMSpacing.xs + 2) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 11))
+                        .foregroundStyle(DMColor.inkFaint)
+                    Text("\(card.gpuName) (\(card.gpuFamily))")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                        .lineLimit(1)
+                }
+
+                DMPill(text: "\(String(format: "%.1f", card.workingSetGiB)) GiB UMA · \(card.supportsMetal4 ? "Metal 4" : "Metal 3")")
+
+                Spacer(minLength: DMSpacing.sm)
+
+                Text("macOS \(card.macosVersion) (\(card.macosBuild))")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(DMColor.inkMuted)
                     .lineLimit(1)
+                    .textSelection(.enabled)
             }
-
-            Text("\(String(format: "%.1f", card.workingSetGiB)) GiB UMA · \(card.supportsMetal4 ? "Metal 4" : "Metal 3")")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Color.secondary.opacity(0.1), in: Capsule())
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            Text("macOS \(card.macosVersion) (\(card.macosBuild))")
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .textSelection(.enabled)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.12))
-        )
     }
 }

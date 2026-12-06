@@ -83,28 +83,26 @@ struct PrefixManagerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleBar
-            Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
                 summaryHeader
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, DMSpacing.lg)
 
                 if let banner = statusBanner {
                     statusBannerView(banner)
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, DMSpacing.xl - 4)
                 }
 
                 if showSearchField {
                     searchBar
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, DMSpacing.xl - 4)
                 }
 
                 contentArea
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Divider()
             footerBar
         }
         .frame(minWidth: 660, idealWidth: 740, minHeight: 480, idealHeight: 560)
@@ -182,134 +180,126 @@ struct PrefixManagerSheet: View {
     // MARK: Title & footer
 
     private var titleBar: some View {
-        HStack(spacing: 12) {
-            Label("APFS Prefix Manager & Storage Inspector", systemImage: "internaldrive")
-                .font(.title2.bold())
-                .lineLimit(1)
-            Spacer(minLength: 8)
+        DMSheetHeader(
+            title: "APFS Prefix Manager & Storage Inspector",
+            subtitle: "Managed Wine prefixes, logical footprint and APFS Copy-on-Write sharing",
+            systemImage: "internaldrive"
+        ) {
             if vm.isRunning {
-                Label("Game Running", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3.5)
-                    .background(Color.orange.opacity(0.14), in: Capsule())
+                DMPill(text: "Game Running", systemImage: "play.circle.fill", tone: .warning)
                     .help("Reset and Delete are disabled while a game is running.")
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
+        DMSheetFooter {
             Text(LaunchDiagnostics.redactHome(PrefixManager().prefixRoot.path))
                 .font(.caption.monospaced())
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+                .foregroundStyle(DMColor.inkFaint)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
-            Spacer(minLength: 12)
+        } trailing: {
             Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
                 .disabled(isMutating)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
     }
 
     // MARK: Summary header, banner & search
 
     private var summaryHeader: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(stats.count) managed prefix\(stats.count == 1 ? "" : "es")")
-                                .font(.title3.bold().monospacedDigit())
-                            Text("·")
-                                .foregroundStyle(.tertiary)
-                            Text("\(PrefixDisplayFormat.logicalSize(totalLogicalBytes)) logical")
-                                .font(.callout.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.primary)
-                            if totalFileCount > 0 {
-                                Text("(\(PrefixDisplayFormat.fileCount(totalFileCount)))")
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                            }
+        DMCard {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
+                VStack(alignment: .leading, spacing: DMSpacing.xs) {
+                    HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
+                        Text("\(stats.count) managed prefix\(stats.count == 1 ? "" : "es")")
+                            .font(.title3.bold().monospacedDigit())
+                            .foregroundStyle(DMColor.ink)
+                        Text("·")
+                            .foregroundStyle(DMColor.inkFaint)
+                        Text("\(PrefixDisplayFormat.logicalSize(totalLogicalBytes)) logical")
+                            .font(.callout.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(DMColor.ink)
+                        if totalFileCount > 0 {
+                            Text("(\(PrefixDisplayFormat.fileCount(totalFileCount)))")
+                                .font(.callout.monospacedDigit())
+                                .foregroundStyle(DMColor.inkMuted)
                         }
-
-                        Label(
-                            "APFS Copy-on-Write shares base blocks on disk — actual physical footprint is much smaller than logical size.",
-                            systemImage: "square.on.square"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Spacer(minLength: 8)
+                    Label(
+                        "APFS Copy-on-Write shares base blocks on disk — actual physical footprint is much smaller than logical size.",
+                        systemImage: "square.on.square"
+                    )
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
 
-                    HStack(spacing: 8) {
-                        Button {
-                            loadStats()
-                        } label: {
-                            if isLoading {
-                                HStack(spacing: 5) {
-                                    ProgressView().controlSize(.mini)
-                                    Text("Refreshing…")
-                                }
-                            } else {
-                                Label("Refresh", systemImage: "arrow.clockwise")
+                DMHairline()
+
+                HStack(spacing: DMSpacing.sm) {
+                    Button {
+                        loadStats()
+                    } label: {
+                        if isLoading {
+                            HStack(spacing: 5) {
+                                ProgressView().controlSize(.mini)
+                                Text("Refreshing…")
                             }
+                        } else {
+                            Label("Refresh", systemImage: "arrow.clockwise")
                         }
-                        .controlSize(.small)
-                        .disabled(isLoading || isMutating)
-                        .help("Rescan managed APFS prefixes and recompute logical sizes")
-
-                        if !orphanedStats.isEmpty {
-                            Button(role: .destructive) {
-                                showPruneConfirm = true
-                            } label: {
-                                Label("Prune Orphaned (\(orphanedStats.count))", systemImage: "trash")
-                            }
-                            .controlSize(.small)
-                            .disabled(vm.isRunning || isLoading || isMutating)
-                            .help("Remove prefixes not referenced by any game in your library (preserves default and active prefixes)")
-                        }
-
-                        Button {
-                            saveBackupsPrefixFilter = nil
-                            showSaveBackupsSheet = true
-                        } label: {
-                            Label("Save Backups…", systemImage: "externaldrive.badge.checkmark")
-                        }
-                        .controlSize(.small)
-                        .disabled(isMutating)
-                        .help("Browse, SHA-256 verify, and restore saved Windows game backup archives")
-
-                        Button {
-                            revealPrefixesFolder()
-                        } label: {
-                            Label("Reveal Prefixes Folder", systemImage: "folder")
-                        }
-                        .controlSize(.small)
-                        .help("Open \(PrefixManager().prefixRoot.path) in Finder")
                     }
+                    .controlSize(.small)
+                    .disabled(isLoading || isMutating)
+                    .help("Rescan managed APFS prefixes and recompute logical sizes")
+
+                    if !orphanedStats.isEmpty {
+                        Button(role: .destructive) {
+                            showPruneConfirm = true
+                        } label: {
+                            Label("Prune Orphaned (\(orphanedStats.count))", systemImage: "trash")
+                                .monospacedDigit()
+                        }
+                        .controlSize(.small)
+                        .disabled(vm.isRunning || isLoading || isMutating)
+                        .help("Remove prefixes not referenced by any game in your library (preserves default and active prefixes)")
+                    }
+
+                    Spacer(minLength: DMSpacing.sm)
+
+                    Button {
+                        saveBackupsPrefixFilter = nil
+                        showSaveBackupsSheet = true
+                    } label: {
+                        Label("Save Backups…", systemImage: "externaldrive.badge.checkmark")
+                    }
+                    .controlSize(.small)
+                    .disabled(isMutating)
+                    .help("Browse, SHA-256 verify, and restore saved Windows game backup archives")
+
+                    Button {
+                        revealPrefixesFolder()
+                    } label: {
+                        Label("Reveal Prefixes Folder", systemImage: "folder")
+                    }
+                    .controlSize(.small)
+                    .help("Open \(PrefixManager().prefixRoot.path) in Finder")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
         }
     }
 
     private func statusBannerView(_ banner: PrefixStatusBanner) -> some View {
         HStack(spacing: 8) {
             Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(banner.isError ? Color.orange : Color.green)
+                .foregroundStyle(banner.isError ? DMColor.warning : DMColor.success)
             Text(banner.message)
                 .font(.callout)
+                .foregroundStyle(DMColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button {
@@ -319,25 +309,25 @@ struct PrefixManagerSheet: View {
                     .font(.caption.weight(.semibold))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DMColor.inkMuted)
             .help("Dismiss status message")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.sm)
         .background(
-            (banner.isError ? Color.orange : Color.green).opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            (banner.isError ? DMTone.warning : DMTone.success).fill,
+            in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder((banner.isError ? Color.orange : Color.green).opacity(0.3))
+            RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
+                .strokeBorder((banner.isError ? DMTone.warning : DMTone.success).stroke, lineWidth: 1)
         )
     }
 
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DMColor.inkMuted)
                 .font(.callout)
             TextField("Filter prefixes by name, executable, or DX API…", text: $searchText)
                 .textFieldStyle(.plain)
@@ -345,23 +335,23 @@ struct PrefixManagerSheet: View {
             if !searchText.isEmpty {
                 Text("\(filteredStats.count) of \(stats.count)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DMColor.inkMuted)
                 Button {
                     searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DMColor.inkFaint)
                 }
                 .buttonStyle(.plain)
                 .help("Clear filter")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, DMSpacing.md - 2)
+        .padding(.vertical, DMSpacing.sm - 2)
+        .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.18))
+            RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
+                .strokeBorder(DMColor.hairline, lineWidth: 1)
         )
     }
 
@@ -374,19 +364,19 @@ struct PrefixManagerSheet: View {
                 ProgressView()
                 Text("Inspecting managed APFS prefixes…")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DMColor.inkMuted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if stats.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "internaldrive")
                     .font(.system(size: 34))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No Managed Prefixes Yet")
                     .font(.headline)
                 Text("DirectMetal clones an isolated APFS Copy-on-Write prefix automatically in under a millisecond the first time you launch a Windows game.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DMColor.inkMuted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
             }
@@ -395,10 +385,10 @@ struct PrefixManagerSheet: View {
             VStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal.decrease.circle")
                     .font(.system(size: 30))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No prefixes match “\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))”")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DMColor.inkMuted)
                 Button("Clear Filter") {
                     searchText = ""
                 }
@@ -408,7 +398,7 @@ struct PrefixManagerSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: DMSpacing.sm) {
                     let refs = referencedPrefixNames
                     ForEach(filteredStats) { stat in
                         PrefixStatRow(
@@ -431,8 +421,8 @@ struct PrefixManagerSheet: View {
                         )
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 16)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.bottom, DMSpacing.lg)
             }
         }
     }

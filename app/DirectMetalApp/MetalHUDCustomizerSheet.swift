@@ -56,16 +56,20 @@ struct MetalHUDCustomizerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            headerBar
-
-            Divider()
+            DMSheetHeader(
+                title: "Metal Performance HUD Customizer",
+                subtitle: "Configure live overlay telemetry, corner placement, scale, and opacity for Metal & DX9 launches.",
+                systemImage: "gauge.with.dots.needle.67percent"
+            ) {
+                DMPill(text: vm.gpuSummary, systemImage: "cpu")
+            }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DMSpacing.xl) {
                     previewStageSection
                     presetPickerSection
 
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: DMSpacing.lg) {
                         alignmentSelectorCard
                             .frame(width: 240)
                         slidersAndOptionsCard
@@ -74,294 +78,236 @@ struct MetalHUDCustomizerSheet: View {
 
                     environmentPreviewCard
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.vertical, DMSpacing.lg + 4)
             }
-
-            Divider()
 
             footerBar
         }
         .frame(minWidth: 640, idealWidth: 720, minHeight: 540, idealHeight: 620)
     }
 
-    // MARK: Header
-
-    private var headerBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 34, height: 34)
-                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Metal Performance HUD Customizer")
-                    .font(.title3.bold())
-                Text("Configure live overlay telemetry, corner placement, scale, and opacity for Metal & DX9 launches.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            Text(vm.gpuSummary)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.secondary.opacity(0.12), in: Capsule())
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-    }
-
     // MARK: Live Interactive Corner Preview Canvas
 
     private var previewStageSection: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                MetalHUDPreviewCanvas(
-                    config: normalizedConfig,
-                    gpuInfo: vm.gpuInfo,
-                    onSelectAlignment: { chosen in
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            config.alignment = chosen
+        DMSection("Live Viewport Preview", systemImage: "display", caption: "16:9") {
+            DMCard(padding: DMSpacing.md) {
+                VStack(alignment: .leading, spacing: DMSpacing.sm + 2) {
+                    MetalHUDPreviewCanvas(
+                        config: normalizedConfig,
+                        gpuInfo: vm.gpuInfo,
+                        onSelectAlignment: { chosen in
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                config.alignment = chosen
+                            }
                         }
-                    }
-                )
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: 245)
+                    )
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 245)
 
-                HStack(spacing: 12) {
-                    Label("Click any corner in the viewport to reposition the HUD.", systemImage: "hand.tap")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(normalizedConfig.preset.displayName) · \(normalizedConfig.alignment.displayName) · \(scalePercent)% · \(opacityPercent)% opacity")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: DMSpacing.md) {
+                        Label("Click any corner in the viewport to reposition the HUD.", systemImage: "hand.tap")
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.inkMuted)
+                        Spacer()
+                        Text("\(normalizedConfig.preset.displayName) · \(normalizedConfig.alignment.displayName) · \(scalePercent)% · \(opacityPercent)% opacity")
+                            .font(DMFont.rowCaption.monospacedDigit())
+                            .foregroundStyle(DMColor.inkMuted)
+                    }
                 }
             }
-            .padding(4)
-        } label: {
-            Label("Live Viewport Preview (16:9)", systemImage: "display")
-                .font(.subheadline.weight(.semibold))
         }
     }
 
     // MARK: Preset Picker Cards
 
     private var presetPickerSection: some View {
-        GroupBox {
+        DMSection("Telemetry Preset", systemImage: "slider.horizontal.3") {
             LazyVGrid(
                 columns: [
-                    GridItem(.flexible(minimum: 130), spacing: 10),
-                    GridItem(.flexible(minimum: 130), spacing: 10),
+                    GridItem(.flexible(minimum: 130), spacing: DMSpacing.md - 2),
+                    GridItem(.flexible(minimum: 130), spacing: DMSpacing.md - 2),
                 ],
-                spacing: 10
+                spacing: DMSpacing.md - 2
             ) {
                 ForEach(MetalHUDPreset.allCases) { preset in
                     presetCard(preset)
                 }
             }
-            .padding(4)
-        } label: {
-            Label("Telemetry Preset", systemImage: "slider.horizontal.3")
-                .font(.subheadline.weight(.semibold))
         }
     }
 
     private func presetCard(_ preset: MetalHUDPreset) -> some View {
         let selected = normalizedConfig.preset == preset
+        let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
         return Button {
             withAnimation(.easeInOut(duration: 0.18)) {
                 config.preset = preset
             }
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: DMSpacing.xs + 2) {
+                HStack(spacing: DMSpacing.xs + 2) {
                     Image(systemName: preset.symbolName)
                         .font(.callout.weight(.semibold))
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(selected ? DMColor.accent : DMColor.inkMuted)
                     Text(preset.displayName)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Spacer(minLength: 4)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                    Spacer(minLength: DMSpacing.xs)
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(DMColor.accent)
                     }
                 }
 
                 Text(preset.summary)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 4) {
+                HStack(spacing: DMSpacing.xs) {
                     ForEach(preset.metricHighlights, id: \.self) { tag in
-                        Text(tag)
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                            .background(
-                                (selected ? Color.accentColor : Color.secondary).opacity(0.13),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            )
+                        DMPill(text: tag, tone: selected ? .accent : .neutral)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(
-                selected ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
+            .padding(DMSpacing.md)
+            .background(selected ? DMColor.accentSurface : DMColor.surface, in: shape)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        selected ? Color.accentColor.opacity(0.85) : Color.secondary.opacity(0.22),
-                        lineWidth: selected ? 1.5 : 1.0
-                    )
+                shape.strokeBorder(
+                    selected ? DMColor.accent.opacity(0.7) : DMColor.hairline,
+                    lineWidth: selected ? 1.5 : 1.0
+                )
             )
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .dmHoverLift(cornerRadius: DMRadius.md, isActive: !selected)
     }
 
     // MARK: 2×2 Corner Alignment Selector
 
     private var alignmentSelectorCard: some View {
-        GroupBox {
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    alignmentButton(.topLeft)
-                    alignmentButton(.topRight)
-                }
-                HStack(spacing: 8) {
-                    alignmentButton(.bottomLeft)
-                    alignmentButton(.bottomRight)
+        DMSection("Corner Alignment", systemImage: "rectangle.inset.topleft.filled") {
+            DMCard(padding: DMSpacing.md) {
+                VStack(spacing: DMSpacing.sm) {
+                    HStack(spacing: DMSpacing.sm) {
+                        alignmentButton(.topLeft)
+                        alignmentButton(.topRight)
+                    }
+                    HStack(spacing: DMSpacing.sm) {
+                        alignmentButton(.bottomLeft)
+                        alignmentButton(.bottomRight)
+                    }
                 }
             }
-            .padding(4)
-        } label: {
-            Label("Corner Alignment", systemImage: "rectangle.inset.topleft.filled")
-                .font(.subheadline.weight(.semibold))
         }
     }
 
     private func alignmentButton(_ alignment: MetalHUDAlignment) -> some View {
         let selected = normalizedConfig.alignment == alignment
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm + 1, style: .continuous)
         return Button {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                 config.alignment = alignment
             }
         } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: DMSpacing.xs + 1) {
                 Image(systemName: alignment.symbolName)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(selected ? DMColor.accent : DMColor.inkMuted)
                 Text(alignment.displayName)
-                    .font(.caption.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? .primary : .secondary)
+                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? DMColor.ink : DMColor.inkMuted)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 6)
-            .background(
-                selected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(
-                        selected ? Color.accentColor.opacity(0.85) : Color.secondary.opacity(0.22),
-                        lineWidth: selected ? 1.5 : 1.0
-                    )
-            )
+            .padding(.vertical, DMSpacing.md - 2)
+            .padding(.horizontal, DMSpacing.xs + 2)
+            .background(selected ? DMColor.accentSurface : DMColor.surfaceRaised, in: shape)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: Scale, Opacity & DX9 Options
 
     private var slidersAndOptionsCard: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("HUD Scale")
-                            .font(.callout.weight(.medium))
-                        Spacer()
-                        Text("\(scalePercent)%")
-                            .font(.callout.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(
+        DMSection("Appearance & DirectX 9 Overlay", systemImage: "dial.medium") {
+            DMCard(padding: DMSpacing.md) {
+                VStack(alignment: .leading, spacing: DMSpacing.md) {
+                    percentSlider(
+                        title: "HUD Scale",
+                        percent: scalePercent,
                         value: Binding(
                             get: { normalizedConfig.scale },
                             set: { config.scale = MetalHUDConfiguration.clampScale($0) }
                         ),
-                        in: MetalHUDConfiguration.scaleRange,
-                        step: 0.05
+                        range: MetalHUDConfiguration.scaleRange,
+                        ticks: ["50%", "100%", "200%"]
                     )
-                    HStack {
-                        Text("50%").font(.caption2).foregroundStyle(.tertiary)
-                        Spacer()
-                        Text("100%").font(.caption2).foregroundStyle(.tertiary)
-                        Spacer()
-                        Text("200%").font(.caption2).foregroundStyle(.tertiary)
-                    }
-                }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Opacity")
-                            .font(.callout.weight(.medium))
-                        Spacer()
-                        Text("\(opacityPercent)%")
-                            .font(.callout.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(
+                    percentSlider(
+                        title: "Opacity",
+                        percent: opacityPercent,
                         value: Binding(
                             get: { normalizedConfig.opacity },
                             set: { config.opacity = MetalHUDConfiguration.clampOpacity($0) }
                         ),
-                        in: MetalHUDConfiguration.opacityRange,
-                        step: 0.05
+                        range: MetalHUDConfiguration.opacityRange,
+                        ticks: ["25%", "85%", "100%"]
                     )
-                    HStack {
-                        Text("25%").font(.caption2).foregroundStyle(.tertiary)
-                        Spacer()
-                        Text("85%").font(.caption2).foregroundStyle(.tertiary)
-                        Spacer()
-                        Text("100%").font(.caption2).foregroundStyle(.tertiary)
-                    }
-                }
 
-                Divider()
+                    DMHairline()
 
-                Toggle(isOn: $config.showDXVKHudOnDX9) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Show DXVK HUD on DirectX 9 games")
-                            .font(.callout.weight(.medium))
-                        Text("Mirrors this preset into DXVK_HUD when running DX9 titles via DXVK.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                    Toggle(isOn: $config.showDXVKHudOnDX9) {
+                        VStack(alignment: .leading, spacing: DMSpacing.xxs) {
+                            Text("Show DXVK HUD on DirectX 9 games")
+                                .font(DMFont.rowLabel)
+                                .foregroundStyle(DMColor.ink)
+                            Text("Mirrors this preset into DXVK_HUD when running DX9 titles via DXVK.")
+                                .font(DMFont.rowCaption)
+                                .foregroundStyle(DMColor.inkMuted)
+                        }
                     }
+                    .toggleStyle(.checkbox)
                 }
-                .toggleStyle(.checkbox)
             }
-            .padding(4)
-        } label: {
-            Label("Appearance & DirectX 9 Overlay", systemImage: "dial.medium")
-                .font(.subheadline.weight(.semibold))
+        }
+    }
+
+    private func percentSlider(
+        title: String,
+        percent: Int,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        ticks: [String]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: DMSpacing.xs) {
+            HStack {
+                Text(title)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.ink)
+                Spacer()
+                Text("\(percent)%")
+                    .font(DMFont.metric)
+                    .foregroundStyle(DMColor.inkMuted)
+            }
+            Slider(value: value, in: range, step: 0.05)
+                .tint(DMColor.accent)
+            HStack {
+                ForEach(Array(ticks.enumerated()), id: \.offset) { index, tick in
+                    if index > 0 { Spacer() }
+                    Text(tick)
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(DMColor.inkFaint)
+                }
+            }
         }
     }
 
@@ -374,85 +320,80 @@ struct MetalHUDCustomizerSheet: View {
         }
         let joined = lines.joined(separator: "\n")
 
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Emitted when the game's Metal Performance HUD toggle is enabled:")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        let pb = NSPasteboard.general
-                        pb.clearContents()
-                        pb.setString(joined, forType: .string)
-                        copiedEnv = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            copiedEnv = false
-                        }
-                    } label: {
-                        Label(copiedEnv ? "Copied" : "Copy Env", systemImage: copiedEnv ? "checkmark" : "doc.on.doc")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.borderless)
+        return DMSection(title: "Launch Environment Preview", systemImage: "terminal", caption: "\(env.count) variables") {
+            Button {
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(joined, forType: .string)
+                copiedEnv = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    copiedEnv = false
                 }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Text(joined)
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
-                }
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } label: {
+                Label(copiedEnv ? "Copied" : "Copy Env", systemImage: copiedEnv ? "checkmark" : "doc.on.doc")
             }
-            .padding(4)
-        } label: {
-            Label("Launch Environment Preview (\(env.count) variables)", systemImage: "terminal")
-                .font(.subheadline.weight(.semibold))
+            .buttonStyle(.borderless)
+            .foregroundStyle(DMColor.accent)
+        } content: {
+            DMCard(padding: DMSpacing.md) {
+                VStack(alignment: .leading, spacing: DMSpacing.sm) {
+                    Text("Emitted when the game's Metal Performance HUD toggle is enabled:")
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkMuted)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(joined)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(DMColor.ink)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(DMSpacing.sm)
+                    }
+                    .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
+                }
+            }
         }
     }
 
     // MARK: Footer
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Button(role: .destructive) {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    config = .defaultConfig
-                    saveError = nil
+        DMSheetFooter {
+            HStack(spacing: DMSpacing.sm + 2) {
+                Button(role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        config = .defaultConfig
+                        saveError = nil
+                    }
+                } label: {
+                    Label("Reset Defaults", systemImage: "arrow.counterclockwise")
                 }
-            } label: {
-                Label("Reset Defaults", systemImage: "arrow.counterclockwise")
+                .buttonStyle(DMSecondaryButtonStyle())
+                .disabled(normalizedConfig == .defaultConfig)
+
+                if let saveError {
+                    Text(saveError)
+                        .foregroundStyle(DMColor.danger)
+                        .lineLimit(2)
+                } else {
+                    Text("Saved to \(MetalHUDConfigManager.configURL.lastPathComponent)")
+                        .foregroundStyle(DMColor.inkFaint)
+                        .lineLimit(1)
+                }
             }
-            .disabled(normalizedConfig == .defaultConfig)
-
-            if let saveError {
-                Text(saveError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-            } else {
-                Text("Saved to \(MetalHUDConfigManager.configURL.lastPathComponent)")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
+        } trailing: {
             Button("Cancel") {
                 dismiss()
             }
+            .buttonStyle(DMSecondaryButtonStyle())
             .keyboardShortcut(.cancelAction)
 
             Button("Save") {
                 saveAndDismiss()
             }
+            .buttonStyle(DMPrimaryButtonStyle())
             .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
     }
 
     private func saveAndDismiss() {
@@ -530,6 +471,8 @@ private struct MetalHUDPreviewCanvas: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
         )
+        // The mock viewport is always a dark game frame, so DMColor tokens resolve to their dark variants.
+        .environment(\.colorScheme, .dark)
     }
 
     private var gameSceneBackdrop: some View {
@@ -578,7 +521,7 @@ private struct MetalHUDPreviewCanvas: View {
                         path.addLine(to: CGPoint(x: bottomX, y: h))
                     }
                 }
-                .stroke(Color.cyan.opacity(0.12), lineWidth: 0.75)
+                .stroke(DMColor.accent.opacity(0.16), lineWidth: 0.75)
 
                 // Center crosshair reticle for viewport authenticity.
                 Path { path in
@@ -677,26 +620,26 @@ private struct MetalHUDPreviewBadge: View {
                         .foregroundStyle(Color.white.opacity(0.45))
                     Text(metalLabel)
                         .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color.cyan)
+                        .foregroundStyle(DMColor.accent)
                     Text("2560×1440")
                         .font(.system(size: 8, weight: .regular, design: .monospaced))
                         .foregroundStyle(Color.white.opacity(0.72))
                     if preset == .detailed {
                         Text("MetalFX 1.5×")
                             .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Color.mint)
+                            .foregroundStyle(DMColor.accent)
                     }
                 }
             }
 
             HStack(spacing: 8) {
-                metricPair(label: "FPS", value: "118.4", accent: .green)
+                metricPair(label: "FPS", value: "118.4", accent: DMColor.success)
                 metricPair(label: "Frame", value: "8.4 ms", accent: .white)
                 if preset != .minimal {
-                    metricPair(label: "GPU", value: "6.9 ms", accent: .cyan)
+                    metricPair(label: "GPU", value: "6.9 ms", accent: DMColor.accent)
                 }
                 if preset == .detailed {
-                    metricPair(label: "CPU", value: "3.1 ms", accent: .yellow)
+                    metricPair(label: "CPU", value: "3.1 ms", accent: DMColor.warning)
                 }
             }
 
@@ -704,7 +647,7 @@ private struct MetalHUDPreviewBadge: View {
                 HStack(spacing: 8) {
                     metricPair(label: preset == .detailed ? "UMA" : "Mem", value: workingSetLabel, accent: .white.opacity(0.9))
                     if preset == .frameGraph || preset == .detailed {
-                        metricPair(label: "1% Low", value: "96.2", accent: .orange)
+                        metricPair(label: "1% Low", value: "96.2", accent: DMColor.warning)
                     }
                 }
             }
@@ -721,7 +664,7 @@ private struct MetalHUDPreviewBadge: View {
                     metricPair(label: "Shaders", value: "0", accent: .white.opacity(0.85))
                     HStack(spacing: 3) {
                         Circle()
-                            .fill(Color.green)
+                            .fill(DMColor.success)
                             .frame(width: 5, height: 5)
                         Text("Thermal: Nominal")
                             .font(.system(size: 7.5, weight: .medium, design: .monospaced))
@@ -791,7 +734,7 @@ private struct MetalHUDFrameGraphSparkline: View {
                 }
                 .fill(
                     LinearGradient(
-                        colors: [Color.green.opacity(0.32), Color.green.opacity(0.03)],
+                        colors: [DMColor.success.opacity(0.32), DMColor.success.opacity(0.03)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -812,7 +755,7 @@ private struct MetalHUDFrameGraphSparkline: View {
                         }
                     }
                 }
-                .stroke(Color.green, style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                .stroke(DMColor.success, style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
             }
         }
     }

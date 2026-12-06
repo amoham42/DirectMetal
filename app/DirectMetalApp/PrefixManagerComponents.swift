@@ -37,23 +37,24 @@ enum PrefixDisplayFormat {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
         }
+        // API tags are metadata, not status: every tag renders in the same neutral ink.
         switch trimmed.lowercased() {
         case "d3d12", "dx12":
-            return ("DX12", .purple)
+            return ("DX12", DMColor.inkMuted)
         case "d3d11", "dx11":
-            return ("DX11", .blue)
+            return ("DX11", DMColor.inkMuted)
         case "d3d10", "dx10":
-            return ("DX10", .teal)
+            return ("DX10", DMColor.inkMuted)
         case "d3d9", "dx9":
-            return ("DX9", .orange)
+            return ("DX9", DMColor.inkMuted)
         case "vulkan", "vk":
-            return ("Vulkan", .red)
+            return ("Vulkan", DMColor.inkMuted)
         case "opengl", "gl":
-            return ("OpenGL", .cyan)
+            return ("OpenGL", DMColor.inkMuted)
         case "auto":
-            return ("Auto", .secondary)
+            return ("Auto", DMColor.inkFaint)
         default:
-            return (trimmed.uppercased(), .indigo)
+            return (trimmed.uppercased(), DMColor.inkMuted)
         }
     }
 }
@@ -80,7 +81,7 @@ struct PrefixStatRow: View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: exeName == nil ? "folder" : "folder.fill")
                 .font(.system(size: 16))
-                .foregroundStyle(exeName == nil ? Color.secondary : Color.accentColor.opacity(0.9))
+                .foregroundStyle(exeName == nil ? DMColor.inkFaint : DMColor.accent)
                 .frame(width: 20, alignment: .center)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -92,31 +93,16 @@ struct PrefixStatRow: View {
                         .textSelection(.enabled)
 
                     if let apiPill {
-                        Text(apiPill.label)
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(apiPill.color)
-                            .background(apiPill.color.opacity(0.15), in: Capsule())
+                        DMPill(text: apiPill.label, tone: .neutral)
                     }
 
                     if let cowMs = stat.cowCloneMs {
-                        Text(PrefixDisplayFormat.cowTime(cowMs))
-                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(.secondary)
-                            .background(Color.secondary.opacity(0.11), in: Capsule())
+                        DMPill(text: PrefixDisplayFormat.cowTime(cowMs), monospaced: true)
                             .help("APFS Copy-on-Write clone duration when this prefix was created")
                     }
 
                     if isOrphaned {
-                        Text("Orphaned")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(.orange)
-                            .background(Color.orange.opacity(0.15), in: Capsule())
+                        DMPill(text: "Orphaned", tone: .warning)
                             .help("Not referenced by any game currently in your library")
                     }
                 }
@@ -124,25 +110,25 @@ struct PrefixStatRow: View {
                 HStack(spacing: 6) {
                     Text(exeName ?? "Unassigned")
                         .font(.caption)
-                        .foregroundStyle(exeName == nil ? .tertiary : .secondary)
+                        .foregroundStyle(exeName == nil ? DMColor.inkFaint : DMColor.inkMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(stat.gameExe ?? "No game executable recorded in directmetal_prefix.json")
 
                     Text("·")
                         .font(.caption)
-                        .foregroundStyle(.quaternary)
+                        .foregroundStyle(DMColor.inkFaint)
 
                     Text(PrefixDisplayFormat.fileCount(stat.fileCount))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DMColor.inkMuted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Text(PrefixDisplayFormat.logicalSize(stat.sizeBytes))
-                .font(.callout.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.primary)
+                .font(DMFont.metric)
+                .foregroundStyle(DMColor.ink)
                 .frame(minWidth: 82, alignment: .trailing)
                 .help("Logical size of files in this prefix (APFS CoW shares unchanged base blocks on disk)")
 
@@ -151,7 +137,7 @@ struct PrefixStatRow: View {
                     ProgressView().controlSize(.small)
                     Text(busyLabel)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DMColor.inkMuted)
                 }
                 .frame(minWidth: 160, alignment: .trailing)
             } else {
@@ -229,13 +215,13 @@ struct PrefixStatRow: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.md - 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.12))
+            RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+                .strokeBorder(DMColor.hairline, lineWidth: 1)
         )
         .help(stat.path)
     }

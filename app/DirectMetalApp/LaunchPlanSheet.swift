@@ -27,11 +27,17 @@ struct LaunchPlanSheet: View {
     var body: some View {
         let currentPlan = activePlan
         VStack(alignment: .leading, spacing: 0) {
-            headerBar(currentPlan)
-            Divider()
+            DMSheetHeader(
+                title: "Launch Plan Inspector",
+                subtitle: "Dry-run preview of exactly how DirectMetal will launch this game.",
+                systemImage: "doc.text.magnifyingglass"
+            ) {
+                statusBadge(currentPlan)
+            }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DMSpacing.xl) {
+                    identityRow(currentPlan)
                     if let checkReport = preflight {
                         preflightCard(checkReport)
                     }
@@ -43,10 +49,10 @@ struct LaunchPlanSheet: View {
                         warningsCard(currentPlan)
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.vertical, DMSpacing.lg + 4)
             }
 
-            Divider()
             footerBar(currentPlan)
         }
         .frame(minWidth: 640, idealWidth: 720, minHeight: 480, idealHeight: 560)
@@ -60,27 +66,17 @@ struct LaunchPlanSheet: View {
 
     // MARK: Header & footer
 
-    private func headerBar(_ currentPlan: GameLaunchPlan) -> some View {
-        HStack(spacing: 12) {
+    private func identityRow(_ currentPlan: GameLaunchPlan) -> some View {
+        HStack(spacing: DMSpacing.md) {
             GameMonogram(title: currentPlan.title, size: 36)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text("Launch Plan Inspector")
-                        .font(.title3.bold())
-                    Text("DRY-RUN")
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .foregroundStyle(.secondary)
-                        .background(Color.secondary.opacity(0.14), in: Capsule())
-                }
-
-                HStack(spacing: 6) {
-                    Text(currentPlan.title)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: DMSpacing.xs) {
+                Text(currentPlan.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(DMColor.ink)
+                    .lineLimit(1)
+                HStack(spacing: DMSpacing.xs + 2) {
+                    DMPill(text: "Dry-run", systemImage: "eye")
                     ArchPill(architecture: currentPlan.architecture)
                     ForEach(LauncherStyle.apiBadges(for: liveEntry)) { badge in
                         BadgeView(badge: badge)
@@ -88,70 +84,57 @@ struct LaunchPlanSheet: View {
                 }
             }
 
-            Spacer(minLength: 8)
-
-            statusBadge(currentPlan)
+            Spacer(minLength: DMSpacing.sm)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
     }
 
     private func statusBadge(_ currentPlan: GameLaunchPlan) -> some View {
         let hasWarnings = !currentPlan.warnings.isEmpty
-        let color: Color = hasWarnings ? .orange : .green
         let icon = hasWarnings ? "exclamationmark.triangle.fill" : "checkmark.seal.fill"
         let label = hasWarnings
             ? "\(currentPlan.warnings.count) Warning\(currentPlan.warnings.count == 1 ? "" : "s")"
             : "Ready"
-        return HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.caption)
-            Text(label)
-                .font(.caption.weight(.semibold))
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(color.opacity(0.14), in: Capsule())
+        return DMPill(text: label, systemImage: icon, tone: hasWarnings ? .warning : .success)
     }
 
     private func footerBar(_ currentPlan: GameLaunchPlan) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                copyMarkdown(currentPlan)
-            } label: {
-                Label(
-                    copiedMarkdown ? "Copied Markdown" : "Copy Markdown",
-                    systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc"
-                )
+        DMSheetFooter {
+            HStack(spacing: DMSpacing.sm) {
+                Button {
+                    copyMarkdown(currentPlan)
+                } label: {
+                    Label(
+                        copiedMarkdown ? "Copied Markdown" : "Copy Markdown",
+                        systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc"
+                    )
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .help("Copy a GitHub-issue-ready Markdown launch plan with home paths redacted")
+
+                Button {
+                    refreshPlan()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .help("Re-evaluate prefix, warm wineserver, and runtime state")
             }
-            .help("Copy a GitHub-issue-ready Markdown launch plan with home paths redacted")
-
-            Button {
-                refreshPlan()
-            } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-            }
-            .help("Re-evaluate prefix, warm wineserver, and runtime state")
-
-            Spacer(minLength: 12)
-
+        } trailing: {
             Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
     }
 
-    // MARK: GroupBox cards
+    // MARK: Plan sections
 
     private func executionCard(_ currentPlan: GameLaunchPlan) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
+        DMSection("Execution & Graphics Pipeline", systemImage: "cpu") {
+            DMFormCard {
                 planRow("Executable", value: LaunchDiagnostics.redactHome(currentPlan.exePath), monospaced: true) {
                     statusPill(
                         currentPlan.exeExists ? "Found" : "Missing",
-                        color: currentPlan.exeExists ? .green : .red
+                        tone: currentPlan.exeExists ? .success : .danger
                     )
                 }
                 planRow("Architecture", value: currentPlan.architecture, monospaced: true)
@@ -164,23 +147,24 @@ struct LaunchPlanSheet: View {
                 planRow("Engine", value: "\(currentPlan.resolvedEngine) (requested: \(currentPlan.requestedEngine))", monospaced: true) {
                     statusPill(
                         currentPlan.resolvedEngine == "unavailable" ? "Unavailable" : "Resolved",
-                        color: currentPlan.resolvedEngine == "unavailable" ? .red : .blue
+                        tone: currentPlan.resolvedEngine == "unavailable" ? .danger : .accent
                     )
                 }
                 planRow("Selection Reason", value: currentPlan.engineReason)
                 planRow("Graphics Pipeline", value: currentPlan.graphicsPipelineSummary)
-                planRow("Perf / DX9", value: "profile=\(currentPlan.perfProfile) · dx9=\(currentPlan.dx9Backend)", monospaced: true)
+                planRow(
+                    "Perf / DX9",
+                    value: "profile=\(currentPlan.perfProfile) · dx9=\(currentPlan.dx9Backend)",
+                    monospaced: true,
+                    showsDivider: false
+                )
             }
-            .padding(.top, 4)
-        } label: {
-            Label("Execution & Graphics Pipeline", systemImage: "cpu")
-                .font(.headline)
         }
     }
 
     private func framePacingCard(_ currentPlan: GameLaunchPlan) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
+        DMSection("Frame Pacing & Upscaling", systemImage: "gauge.with.dots.needle.67percent") {
+            DMFormCard {
                 planRow("Upscaling Plan", value: currentPlan.upscalingPlan)
                 planRow(
                     "Detected Upscalers",
@@ -190,32 +174,26 @@ struct LaunchPlanSheet: View {
                 )
                 planRow("FPS Cap", value: currentPlan.fpsCap > 0 ? "\(currentPlan.fpsCap) FPS" : "Uncapped")
                 if !currentPlan.fpsCapEnvPreview.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("FPS Cap Environment Preview")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    DMFieldRow(title: "FPS Cap Environment Preview") {
                         envListBox(currentPlan.fpsCapEnvPreview, redactValues: false)
                     }
                 }
                 planRow(
                     "Display & HUD",
-                    value: "Retina HiDPI: \(currentPlan.retinaEnabled ? "On" : "Off") · Metal Performance HUD: \(currentPlan.hudEnabled ? "On" : "Off")"
+                    value: "Retina HiDPI: \(currentPlan.retinaEnabled ? "On" : "Off") · Metal Performance HUD: \(currentPlan.hudEnabled ? "On" : "Off")",
+                    showsDivider: false
                 )
             }
-            .padding(.top, 4)
-        } label: {
-            Label("Frame Pacing & Upscaling", systemImage: "gauge.with.dots.needle.67percent")
-                .font(.headline)
         }
     }
 
     private func prefixAndCacheCard(_ currentPlan: GameLaunchPlan) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
+        DMSection("Prefix & Shader Cache", systemImage: "externaldrive.badge.timemachine") {
+            DMFormCard {
                 planRow("Prefix Name", value: currentPlan.prefixName, monospaced: true) {
                     statusPill(
                         currentPlan.prefixExists ? "Exists" : "Will APFS-Clone",
-                        color: currentPlan.prefixExists ? .green : .blue
+                        tone: currentPlan.prefixExists ? .success : .accent
                     )
                 }
                 planRow("Prefix Path", value: LaunchDiagnostics.redactHome(currentPlan.prefixPath), monospaced: true)
@@ -227,37 +205,40 @@ struct LaunchPlanSheet: View {
                 ) {
                     statusPill(
                         currentPlan.wineserverWarm ? "Warm" : "Cold",
-                        color: currentPlan.wineserverWarm ? .green : .secondary
+                        tone: currentPlan.wineserverWarm ? .success : .neutral
                     )
                 }
                 planRow("Shader Cache Key", value: currentPlan.shaderCacheKey, monospaced: true)
-                planRow("Shader Cache Dir", value: LaunchDiagnostics.redactHome(currentPlan.shaderCacheDir), monospaced: true) {
+                planRow(
+                    "Shader Cache Dir",
+                    value: LaunchDiagnostics.redactHome(currentPlan.shaderCacheDir),
+                    monospaced: true,
+                    showsDivider: false
+                ) {
                     statusPill(
                         currentPlan.shaderCacheExists ? "Exists" : "New",
-                        color: currentPlan.shaderCacheExists ? .green : .secondary
+                        tone: currentPlan.shaderCacheExists ? .success : .neutral
                     )
                 }
             }
-            .padding(.top, 4)
-        } label: {
-            Label("Prefix & Shader Cache", systemImage: "externaldrive.badge.timemachine")
-                .font(.headline)
         }
     }
 
     private func sandboxControllerEnvCard(_ currentPlan: GameLaunchPlan) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
+        let hasBlockedKeys = !currentPlan.blockedCustomEnvKeys.isEmpty
+        return DMSection("Sandbox, Controller & Custom Environment", systemImage: "lock.shield") {
+            DMFormCard {
                 planRow("Sandbox", value: currentPlan.sandboxSummary) {
-                    statusPill(
-                        currentPlan.sandboxEnabled ? "Seatbelt On" : "Off",
-                        color: currentPlan.sandboxEnabled ? .teal : .secondary
-                    )
+                    if currentPlan.sandboxEnabled {
+                        DMPill(text: "Seatbelt On", systemImage: "lock.fill", tone: .success)
+                    } else {
+                        statusPill("Off", tone: .neutral)
+                    }
                 }
                 planRow("Controller", value: "\(currentPlan.controllerPreset) · key=\(currentPlan.controllerProfileKey)") {
                     statusPill(
                         currentPlan.controllerHasOverrides ? "Overrides Active" : "Stock",
-                        color: currentPlan.controllerHasOverrides ? .purple : .secondary
+                        tone: currentPlan.controllerHasOverrides ? .accent : .neutral
                     )
                 }
                 planRow(
@@ -266,70 +247,56 @@ struct LaunchPlanSheet: View {
                     monospaced: !currentPlan.extraArgs.isEmpty
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Sanitized Custom Environment")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                DMFieldRow(title: "Sanitized Custom Environment", showsDivider: hasBlockedKeys) {
                     if currentPlan.sanitizedCustomEnv.isEmpty {
                         Text("None")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(DMFont.rowLabel)
+                            .foregroundStyle(DMColor.inkMuted)
                     } else {
                         envListBox(currentPlan.sanitizedCustomEnv, redactValues: true)
                     }
                 }
 
-                if !currentPlan.blockedCustomEnvKeys.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 5) {
+                if hasBlockedKeys {
+                    DMFieldRow(
+                        title: "Blocked Environment Keys",
+                        caption: "Stripped for host isolation",
+                        showsDivider: false
+                    ) {
+                        HStack(spacing: DMSpacing.xs + 2) {
                             Image(systemName: "shield.lefthalf.filled.slash")
-                                .foregroundStyle(.orange)
                                 .font(.caption)
-                            Text("Blocked Environment Keys (stripped for host isolation)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.orange)
-                        }
-                        HStack(spacing: 6) {
+                                .foregroundStyle(DMColor.warning)
                             ForEach(currentPlan.blockedCustomEnvKeys, id: \.self) { key in
-                                Text(key)
-                                    .font(.caption.monospaced().weight(.semibold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2.5)
-                                    .foregroundStyle(.orange)
-                                    .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                DMPill(text: key, tone: .warning, monospaced: true)
                             }
                         }
                     }
                 }
             }
-            .padding(.top, 4)
-        } label: {
-            Label("Sandbox, Controller & Custom Environment", systemImage: "lock.shield")
-                .font(.headline)
         }
     }
 
     private func warningsCard(_ currentPlan: GameLaunchPlan) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(currentPlan.warnings.enumerated()), id: \.offset) { _, warning in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.callout)
-                            .padding(.top, 1)
-                        Text(LaunchDiagnostics.redactHome(warning))
-                            .font(.callout)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
+        DMSection("Warnings (\(currentPlan.warnings.count))", systemImage: "exclamationmark.triangle") {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.sm) {
+                    ForEach(Array(currentPlan.warnings.enumerated()), id: \.offset) { index, warning in
+                        if index > 0 { DMHairline() }
+                        HStack(alignment: .top, spacing: DMSpacing.sm) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(DMColor.warning)
+                                .font(.callout)
+                                .padding(.top, 1)
+                            Text(LaunchDiagnostics.redactHome(warning))
+                                .font(DMFont.rowLabel)
+                                .foregroundStyle(DMColor.ink)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
-            .padding(.top, 4)
-        } label: {
-            Label("Warnings (\(currentPlan.warnings.count))", systemImage: "exclamationmark.triangle.fill")
-                .font(.headline)
-                .foregroundStyle(.orange)
         }
     }
 
@@ -339,108 +306,102 @@ struct LaunchPlanSheet: View {
         _ label: String,
         value: String,
         monospaced: Bool = false,
+        showsDivider: Bool = true,
         @ViewBuilder accessory: () -> Accessory = { EmptyView() }
     ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 126, alignment: .trailing)
+        let trailing = accessory()
+        return DMKeyValueRow(label: label, showsDivider: showsDivider) {
+            HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
+                Text(value)
+                    .font(monospaced ? .system(size: 12, design: .monospaced) : DMFont.rowLabel)
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.ink)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(value)
-                .font(monospaced ? .callout.monospaced() : .callout)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            accessory()
+                trailing
+            }
         }
     }
 
-    private func statusPill(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .foregroundStyle(color)
-            .background(color.opacity(0.14), in: Capsule())
-            .fixedSize()
+    private func statusPill(_ text: String, tone: DMTone) -> some View {
+        DMPill(text: text, tone: tone)
+    }
+
+    private func tone(for status: PreflightStatus) -> DMTone {
+        switch status {
+        case .pass: return .success
+        case .warn: return .warning
+        case .fail: return .danger
+        }
     }
 
     private func envListBox(_ env: [String: String], redactValues: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DMSpacing.xs) {
             ForEach(env.keys.sorted(), id: \.self) { key in
                 let rawValue = env[key] ?? ""
                 let displayValue = redactValues ? LaunchDiagnostics.redactHome(rawValue) : rawValue
                 Text("\(key)=\(displayValue)")
-                    .font(.caption.monospaced())
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(DMColor.ink)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(8)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(DMSpacing.sm)
+        .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
     }
 
     private func preflightCard(_ report: PreflightReport) -> some View {
-        let headerColor: Color = {
-            switch report.overallStatus {
-            case .pass: return .green
-            case .warn: return .orange
-            case .fail: return .red
-            }
-        }()
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(report.checks) { item in
-                    let tint: Color = {
-                        switch item.status {
-                        case .pass: return .green
-                        case .warn: return .orange
-                        case .fail: return .red
-                        }
-                    }()
-                    let icon: String = {
-                        switch item.status {
-                        case .pass: return "checkmark.circle.fill"
-                        case .warn: return "exclamationmark.triangle.fill"
-                        case .fail: return "xmark.octagon.fill"
-                        }
-                    }()
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: icon)
-                            .foregroundStyle(tint)
-                            .font(.callout)
-                            .padding(.top, 1)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(item.title)
-                                    .font(.callout.weight(.semibold))
-                                statusPill(item.status.displayLabel, color: tint)
-                            }
-                            Text(LaunchDiagnostics.redactHome(item.summary))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let fix = item.remediation, !fix.isEmpty {
-                                Text("Fix: \(LaunchDiagnostics.redactHome(fix))")
-                                    .font(.caption2)
-                                    .foregroundStyle(tint)
-                            }
-                        }
+        let summary = report.canLaunch
+            ? (report.warnCount > 0 ? "Ready (\(report.warnCount) warn)" : "Ready (\(report.passCount)/\(report.checks.count))")
+            : "Blocked (\(report.failCount) fail)"
+        return DMSection(title: "Pre-Flight Readiness", systemImage: "checklist") {
+            DMPill(text: summary, tone: tone(for: report.overallStatus))
+        } content: {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.sm) {
+                    ForEach(Array(report.checks.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { DMHairline() }
+                        preflightRow(item)
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(4)
-        } label: {
-            HStack(spacing: 8) {
-                Label("Pre-Flight Readiness", systemImage: "checklist")
-                statusPill(
-                    report.canLaunch
-                        ? (report.warnCount > 0 ? "READY (\(report.warnCount) WARN)" : "READY (\(report.passCount)/\(report.checks.count))")
-                        : "BLOCKED (\(report.failCount) FAIL)",
-                    color: headerColor
-                )
+        }
+    }
+
+    private func preflightRow(_ item: PreflightCheckItem) -> some View {
+        let itemTone = tone(for: item.status)
+        let icon: String = {
+            switch item.status {
+            case .pass: return "checkmark.circle.fill"
+            case .warn: return "exclamationmark.triangle.fill"
+            case .fail: return "xmark.octagon.fill"
+            }
+        }()
+        return HStack(alignment: .top, spacing: DMSpacing.sm) {
+            Image(systemName: icon)
+                .foregroundStyle(itemTone.foreground)
+                .font(.callout)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: DMSpacing.xxs) {
+                HStack(spacing: DMSpacing.xs + 2) {
+                    Text(item.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                    statusPill(item.status.displayLabel, tone: itemTone)
+                }
+                Text(LaunchDiagnostics.redactHome(item.summary))
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let fix = item.remediation, !fix.isEmpty {
+                    Text("Fix: \(LaunchDiagnostics.redactHome(fix))")
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(itemTone.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

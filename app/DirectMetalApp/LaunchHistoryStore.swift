@@ -344,9 +344,9 @@ private enum LaunchHistoryStatusFilter: String, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
-        case .all: return .accentColor
-        case .succeeded: return .green
-        case .failed: return .red
+        case .all: return DMColor.inkMuted
+        case .succeeded: return DMColor.success
+        case .failed: return DMColor.danger
         }
     }
 
@@ -387,11 +387,11 @@ struct LaunchHistorySheet: View {
     }
 
     private var successRateColor: Color {
-        guard !entries.isEmpty else { return .secondary }
+        guard !entries.isEmpty else { return DMColor.inkMuted }
         let rate = Double(succeededCount) / Double(entries.count)
-        if rate >= 0.85 { return .green }
-        if rate >= 0.50 { return .orange }
-        return .red
+        if rate >= 0.85 { return DMColor.success }
+        if rate >= 0.50 { return DMColor.warning }
+        return DMColor.danger
     }
 
     private var totalRecordedSeconds: Double {
@@ -425,21 +425,19 @@ struct LaunchHistorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleBar
-            Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
                 summaryHeader
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.top, DMSpacing.lg)
 
                 filterToolbar
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, DMSpacing.xl - 4)
 
                 contentArea
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Divider()
             footerBar
         }
         .frame(minWidth: 680, idealWidth: 760, minHeight: 480, idealHeight: 560)
@@ -461,69 +459,67 @@ struct LaunchHistorySheet: View {
     // MARK: Title & footer
 
     private var titleBar: some View {
-        HStack(spacing: 12) {
-            Label("Launch History", systemImage: "clock.arrow.circlepath")
-                .font(.title2.bold())
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Text("Last \(LaunchHistoryStore.maxEntries) launches")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        DMSheetHeader(
+            title: "Launch History",
+            subtitle: "Session timings, engines, sandbox status and exit codes for recent launches",
+            systemImage: "clock.arrow.circlepath"
+        ) {
+            DMPill(text: "Last \(LaunchHistoryStore.maxEntries) launches")
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Button {
-                copyMarkdown()
-            } label: {
-                Label(copiedMarkdown ? "Copied" : "Copy Markdown", systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc")
+        DMSheetFooter {
+            HStack(spacing: DMSpacing.sm) {
+                Button {
+                    copyMarkdown()
+                } label: {
+                    Label(copiedMarkdown ? "Copied" : "Copy Markdown", systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .disabled(entries.isEmpty)
+                .help("Copy recent launch history as a home-redacted Markdown table")
+
+                Button(role: .destructive) {
+                    showClearConfirm = true
+                } label: {
+                    Label("Clear History", systemImage: "trash")
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .disabled(entries.isEmpty || isLoading)
+                .help("Delete all recorded launch history entries")
             }
-            .disabled(entries.isEmpty)
-            .help("Copy recent launch history as a home-redacted Markdown table")
-
-            Button(role: .destructive) {
-                showClearConfirm = true
-            } label: {
-                Label("Clear History", systemImage: "trash")
-            }
-            .disabled(entries.isEmpty || isLoading)
-            .help("Delete all recorded launch history entries")
-
-            Spacer(minLength: 12)
-
+        } trailing: {
             Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
     }
 
     // MARK: Summary header & filter bar
 
     private var summaryHeader: some View {
-        GroupBox {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+        DMCard(padding: DMSpacing.md + 2) {
+            HStack(alignment: .center, spacing: DMSpacing.md + 2) {
+                VStack(alignment: .leading, spacing: DMSpacing.xs) {
+                    HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
                         Text("\(entries.count) launch\(entries.count == 1 ? "" : "es")")
-                            .font(.title3.bold().monospacedDigit())
+                            .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(DMColor.ink)
 
                         Text("·")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
 
                         Text(successRateText)
-                            .font(.callout.weight(.semibold).monospacedDigit())
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(successRateColor)
 
                         Text("·")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DMColor.inkFaint)
 
                         Text("\(LaunchHistoryEntry.formatDuration(totalRecordedSeconds)) recorded")
-                            .font(.callout.weight(.medium).monospacedDigit())
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(DMColor.ink)
                     }
 
                     if !entries.isEmpty {
@@ -531,19 +527,19 @@ struct LaunchHistorySheet: View {
                         let cowText = analytics.medianCowCloneMs.map { String(format: " · median CoW %.2f ms", $0) } ?? ""
                         let engineText = " · ARM64EC \(analytics.arm64ecLaunches) / Rosetta \(analytics.rosettaLaunches)"
                         Text("\(succeededCount) succeeded · \(failedCount) failed\(engineText)\(cowText)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(DMFont.rowCaption.monospacedDigit())
+                            .foregroundStyle(DMColor.inkMuted)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } else {
                         Text("Every DirectMetal launch records timing, engine, Seatbelt sandbox, CoW clone time, FPS cap, MetalFX mode, and exit status.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
 
                 Button {
                     loadHistory()
@@ -557,68 +553,66 @@ struct LaunchHistorySheet: View {
                         Label("Refresh", systemImage: "arrow.clockwise")
                     }
                 }
+                .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(isLoading)
                 .help("Reload launch history from disk")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
         }
     }
 
     private var filterToolbar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
+        HStack(spacing: DMSpacing.sm + 2) {
+            HStack(spacing: DMSpacing.sm) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .font(.system(size: 12, weight: .medium))
                 TextField("Search title, path, engine, prefix, or failure…", text: $searchText)
                     .textFieldStyle(.plain)
-                    .font(.callout)
+                    .font(DMFont.rowLabel)
                 if !searchText.isEmpty {
                     Text("\(filteredEntries.count) of \(entries.count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowCaption.monospacedDigit())
+                        .foregroundStyle(DMColor.inkMuted)
                     Button {
                         searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DMColor.inkFaint)
                     }
                     .buttonStyle(.plain)
                     .help("Clear search")
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, DMSpacing.sm + 2)
+            .padding(.vertical, DMSpacing.sm - 1)
+            .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.secondary.opacity(0.18))
+                RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous)
+                    .strokeBorder(DMColor.hairline, lineWidth: 1)
             )
 
             HStack(spacing: 6) {
                 ForEach(LaunchHistoryStatusFilter.allCases) { filter in
                     let count = filterCount(filter)
                     let selected = statusFilter == filter
+                    let shape = Capsule(style: .continuous)
                     Button {
                         statusFilter = filter
                     } label: {
                         HStack(spacing: 4) {
                             Text(filter.rawValue)
-                                .font(.caption.weight(.semibold))
+                                .font(.system(size: 11, weight: .semibold))
                             Text("\(count)")
-                                .font(.caption2.weight(.medium).monospacedDigit())
-                                .opacity(selected ? 0.9 : 0.75)
+                                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                .foregroundStyle(selected ? DMColor.accent : (count == 0 ? DMColor.inkFaint : filter.tint))
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .foregroundStyle(selected ? Color.white : (count == 0 ? Color.secondary : filter.tint))
-                        .background(
-                            selected ? filter.tint : filter.tint.opacity(count == 0 ? 0.06 : 0.13),
-                            in: Capsule()
-                        )
-                        .contentShape(Capsule())
+                        .padding(.horizontal, DMSpacing.sm + 2)
+                        .padding(.vertical, DMSpacing.xs + 1)
+                        .foregroundStyle(selected ? DMColor.accent : (count == 0 ? DMColor.inkFaint : DMColor.ink))
+                        .background(selected ? DMColor.accentSurface : DMColor.surfaceRaised, in: shape)
+                        .overlay(shape.strokeBorder(selected ? DMColor.accent.opacity(0.32) : DMColor.hairline, lineWidth: 1))
+                        .contentShape(shape)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -632,54 +626,55 @@ struct LaunchHistorySheet: View {
     @ViewBuilder
     private var contentArea: some View {
         if isLoading && !hasLoaded {
-            VStack(spacing: 10) {
+            VStack(spacing: DMSpacing.sm + 2) {
                 ProgressView()
                 Text("Loading launch history…")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if entries.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: DMSpacing.sm) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 34))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No Launch History Yet")
-                    .font(.headline)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DMColor.ink)
                 Text("Launch any Windows game through DirectMetal to see structured session timings, engine choices, sandbox status, and failure diagnostics here.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if filteredEntries.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: DMSpacing.sm) {
                 Image(systemName: "line.3.horizontal.decrease.circle")
-                    .font(.system(size: 30))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(DMColor.inkFaint)
                 Text("No launches match the current filter")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                 if isFiltering {
                     Button("Clear Filters") {
                         searchText = ""
                         statusFilter = .all
                     }
-                    .buttonStyle(.link)
-                    .font(.callout)
+                    .buttonStyle(DMSecondaryButtonStyle())
+                    .padding(.top, DMSpacing.xs)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: DMSpacing.sm) {
                     ForEach(filteredEntries) { entry in
                         LaunchHistoryRow(entry: entry)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 16)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.bottom, DMSpacing.lg)
             }
         }
     }
@@ -739,13 +734,13 @@ private struct LaunchHistoryRow: View {
     private var engineBadge: (label: String, color: Color) {
         switch entry.activeEngine.lowercased() {
         case "arm64ec-fex":
-            return ("ARM64EC+FEX", .purple)
+            return ("ARM64EC+FEX", DMColor.inkMuted)
         case "rosetta2":
-            return ("Rosetta 2", .orange)
+            return ("Rosetta 2", DMColor.inkMuted)
         case "not started":
-            return ("Not Started", .secondary)
+            return ("Not Started", DMColor.inkFaint)
         default:
-            return (entry.activeEngine, .blue)
+            return (entry.activeEngine, DMColor.inkMuted)
         }
     }
 
@@ -768,18 +763,20 @@ private struct LaunchHistoryRow: View {
     var body: some View {
         let engine = engineBadge
         let redactedPath = LaunchDiagnostics.redactHome(entry.exePath)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
 
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: DMSpacing.md) {
             Image(systemName: entry.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .font(.system(size: 17))
-                .foregroundStyle(entry.succeeded ? Color.green : Color.red)
-                .padding(.top, 2)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(entry.succeeded ? DMColor.success : DMColor.danger)
+                .padding(.top, 1)
                 .frame(width: 20, alignment: .center)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: DMSpacing.xs + 1) {
                 HStack(spacing: 6) {
                     Text(entry.title)
-                        .font(.callout.weight(.semibold))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
@@ -787,53 +784,39 @@ private struct LaunchHistoryRow: View {
                         .help("Active engine: \(entry.activeEngine) (requested: \(entry.requestedEngine))")
 
                     if entry.sandboxed {
-                        HStack(spacing: 3) {
-                            Image(systemName: "shield.lefthalf.filled")
-                                .font(.system(size: 8.5, weight: .bold))
-                            Text("Seatbelt")
-                        }
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .foregroundStyle(.teal)
-                        .background(Color.teal.opacity(0.15), in: Capsule())
-                        .help("Executed inside macOS Seatbelt sandbox")
+                        DMPill(text: "Seatbelt", systemImage: "shield.lefthalf.filled")
+                            .help("Executed inside macOS Seatbelt sandbox")
                     }
 
                     if let cowMs = entry.cowCloneMs {
-                        Text(String(format: "CoW %.2f ms", cowMs))
-                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .foregroundStyle(.secondary)
-                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                        DMPill(text: String(format: "CoW %.2f ms", cowMs), monospaced: true)
                             .help("APFS Copy-on-Write prefix clone time")
                     }
 
                     if entry.fpsCap > 0 {
-                        historyPill("\(entry.fpsCap) FPS", color: .indigo)
+                        historyPill("\(entry.fpsCap) FPS", color: DMColor.inkMuted)
                             .help("Frame rate cap active")
                     }
 
                     if entry.hasActiveUpscale {
-                        historyPill(entry.upscaleDisplayLabel, color: .green)
+                        DMPill(text: entry.upscaleDisplayLabel, tone: .accent)
                             .help("MetalFX upscaling mode: \(entry.upscaleMode)")
                     }
                 }
 
                 HStack(spacing: 6) {
                     Label(entry.prefixName, systemImage: "folder")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(DMColor.inkMuted)
                         .lineLimit(1)
 
                     Text("·")
-                        .font(.caption)
-                        .foregroundStyle(.quaternary)
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkFaint)
 
                     Text(redactedPath)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(DMColor.inkFaint)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
@@ -843,58 +826,60 @@ private struct LaunchHistoryRow: View {
                 if let failure = entry.failure?.trimmingCharacters(in: .whitespacesAndNewlines), !failure.isEmpty {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(DMColor.danger)
                             .padding(.top, 1)
                         Text(LaunchDiagnostics.redactHome(failure))
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.danger)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, DMSpacing.sm)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(DMTone.danger.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(entry.durationLabel)
-                    .font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(DMFont.metric)
+                    .foregroundStyle(DMColor.ink)
 
                 Text(exitCodeLabel)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(entry.succeeded ? Color.secondary : Color.red)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(entry.succeeded ? DMColor.inkMuted : DMColor.danger)
 
                 Text(relativeTimestamp)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(DMFont.rowCaption.monospacedDigit())
+                    .foregroundStyle(DMColor.inkFaint)
                     .help(entry.timestampUtc)
             }
             .frame(minWidth: 96, alignment: .trailing)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, DMSpacing.sm + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            (entry.succeeded ? Color.secondary : Color.red).opacity(entry.succeeded ? 0.06 : 0.045),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder((entry.succeeded ? Color.secondary : Color.red).opacity(entry.succeeded ? 0.12 : 0.22))
-        )
+        .background(DMColor.surface, in: shape)
+        .overlay(shape.strokeBorder(entry.succeeded ? DMColor.hairline : DMTone.danger.stroke, lineWidth: 1))
     }
 
+    /// Neutral metadata pill whose ink follows `color` (engine / FPS tags stay monochrome).
     private func historyPill(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+            .font(DMFont.pill)
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .padding(.vertical, 1.5)
             .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
+            .background(DMTone.neutral.fill, in: RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous)
+                    .strokeBorder(DMTone.neutral.stroke, lineWidth: 1)
+            )
     }
 }

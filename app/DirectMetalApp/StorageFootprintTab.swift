@@ -23,13 +23,13 @@ private struct StorageCategoryVisualStyle {
 
     static func style(for id: String) -> StorageCategoryVisualStyle {
         switch id {
-        case "prefixes": return .init(icon: "internaldrive.fill", color: .blue, singular: "prefix", plural: "prefixes")
-        case "shader_caches": return .init(icon: "square.stack.3d.up.fill", color: .purple, singular: "entry", plural: "entries")
-        case "quarantined_shaders": return .init(icon: "bandage.fill", color: .orange, singular: "file", plural: "files")
-        case "save_backups": return .init(icon: "archivebox.fill", color: .green, singular: "file", plural: "files")
-        case "user_runtimes": return .init(icon: "shippingbox.fill", color: .teal, singular: "runtime", plural: "runtimes")
-        case "metadata": return .init(icon: "doc.text.fill", color: .indigo, singular: "file", plural: "files")
-        default: return .init(icon: "folder.fill", color: .secondary, singular: "item", plural: "items")
+        case "prefixes": return .init(icon: "internaldrive", color: DMColor.accent, singular: "prefix", plural: "prefixes")
+        case "shader_caches": return .init(icon: "square.stack.3d.up", color: DMColor.accent.opacity(0.68), singular: "entry", plural: "entries")
+        case "quarantined_shaders": return .init(icon: "bandage", color: DMColor.accent.opacity(0.42), singular: "file", plural: "files")
+        case "save_backups": return .init(icon: "archivebox", color: DMColor.inkMuted, singular: "file", plural: "files")
+        case "user_runtimes": return .init(icon: "shippingbox", color: DMColor.inkMuted.opacity(0.6), singular: "runtime", plural: "runtimes")
+        case "metadata": return .init(icon: "doc.text", color: DMColor.inkFaint, singular: "file", plural: "files")
+        default: return .init(icon: "folder", color: DMColor.inkFaint, singular: "item", plural: "items")
         }
     }
 
@@ -147,24 +147,28 @@ struct StorageFootprintTab: View {
         Group {
             if isLoading && report == nil {
                 ProgressView("Auditing DirectMetal storage footprint…")
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let current = report {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: DMSpacing.lg + 4) {
                         summaryHeaderCard(current)
                         if let notice = banner { statusBannerView(notice) }
                         if !current.suggestions.isEmpty { reclamationSection(current.suggestions) }
                         categoryBreakdownSection(current)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, DMSpacing.xl - 4)
+                    .padding(.vertical, DMSpacing.lg)
                 }
             } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "internaldrive").font(.system(size: 34)).foregroundStyle(.tertiary)
-                    Text("Storage Footprint Audit").font(.headline)
+                VStack(spacing: DMSpacing.md) {
+                    Image(systemName: "internaldrive")
+                        .font(.system(size: 30, weight: .light))
+                        .foregroundStyle(DMColor.inkFaint)
+                    Text("Storage Footprint Audit").font(.system(size: 14, weight: .semibold))
                     Button { refreshReport() } label: { Label("Audit Storage", systemImage: "arrow.clockwise") }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(DMSecondaryButtonStyle())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -178,114 +182,123 @@ struct StorageFootprintTab: View {
 
     private func summaryHeaderCard(_ current: StorageFootprintReport) -> some View {
         let hasReclaimable = current.totalReclaimableBytes > 0
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    HStack(alignment: .top, spacing: 22) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Total Footprint").font(.caption).foregroundStyle(.secondary)
-                            Text(StorageFootprintAnalyzer.formatBytes(current.totalBytes))
-                                .font(.title3.bold().monospacedDigit())
+        return DMSection(title: "Footprint", systemImage: "internaldrive") {
+            HStack(spacing: DMSpacing.md) {
+                Button { refreshReport() } label: {
+                    if isLoading {
+                        HStack(spacing: 5) {
+                            ProgressView().controlSize(.mini)
+                            Text("Refreshing…")
                         }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Reclaimable").font(.caption).foregroundStyle(.secondary)
-                            HStack(spacing: 7) {
-                                Text(StorageFootprintAnalyzer.formatBytes(current.totalReclaimableBytes))
-                                    .font(.title3.bold().monospacedDigit())
-                                    .foregroundStyle(hasReclaimable ? .orange : .primary)
-                                if hasReclaimable {
-                                    StoragePillBadge(text: reclaimablePercentLabel(current), tint: .orange)
-                                } else {
-                                    Label("Clean", systemImage: "checkmark.circle.fill")
-                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                        .padding(.horizontal, 7).padding(.vertical, 2)
-                                        .foregroundStyle(.green)
-                                        .background(Color.green.opacity(0.14), in: Capsule())
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(minLength: 8)
-
-                    HStack(spacing: 8) {
-                        Button { refreshReport() } label: {
-                            if isLoading {
-                                HStack(spacing: 5) {
-                                    ProgressView().controlSize(.mini)
-                                    Text("Refreshing…")
-                                }
-                            } else {
-                                Label("Refresh", systemImage: "arrow.clockwise")
-                            }
-                        }
-                        .controlSize(.small)
-                        .disabled(isBusy)
-                        .help("Re-audit all 6 managed DirectMetal storage categories")
-
-                        Button { copyMarkdownAudit(current) } label: {
-                            Label(
-                                copiedMarkdown ? "Copied!" : "Copy Markdown Audit",
-                                systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc"
-                            )
-                        }
-                        .controlSize(.small)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(isLoading)
-                        .help("Copy a GitHub-ready Markdown storage audit with your home path redacted to ~")
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
                     }
                 }
+                .buttonStyle(.borderless)
+                .disabled(isBusy)
+                .help("Re-audit all 6 managed DirectMetal storage categories")
 
-                StorageStackedBarView(categories: current.categories, totalBytes: current.totalBytes)
+                Button { copyMarkdownAudit(current) } label: {
+                    Label(
+                        copiedMarkdown ? "Copied!" : "Copy Markdown Audit",
+                        systemImage: copiedMarkdown ? "checkmark" : "doc.on.doc"
+                    )
+                }
+                .buttonStyle(.borderless)
+                .disabled(isLoading)
+                .help("Copy a GitHub-ready Markdown storage audit with your home path redacted to ~")
             }
-            .padding(6)
+        } content: {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.md + 2) {
+                    HStack(alignment: .top, spacing: DMSpacing.xl) {
+                        VStack(alignment: .leading, spacing: DMSpacing.xxs + 1) {
+                            Text("Total Footprint").font(DMFont.rowCaption).foregroundStyle(DMColor.inkMuted)
+                            Text(StorageFootprintAnalyzer.formatBytes(current.totalBytes))
+                                .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(DMColor.ink)
+                        }
+                        VStack(alignment: .leading, spacing: DMSpacing.xxs + 1) {
+                            Text("Reclaimable").font(DMFont.rowCaption).foregroundStyle(DMColor.inkMuted)
+                            HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
+                                Text(StorageFootprintAnalyzer.formatBytes(current.totalReclaimableBytes))
+                                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(hasReclaimable ? DMColor.warning : DMColor.ink)
+                                if hasReclaimable {
+                                    DMPill(text: reclaimablePercentLabel(current), tone: .warning)
+                                } else {
+                                    DMPill(text: "Clean", systemImage: "checkmark", tone: .success)
+                                }
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    StorageStackedBarView(categories: current.categories, totalBytes: current.totalBytes)
+                }
+            }
         }
     }
 
     // MARK: Status Banner & Sections
 
     private func statusBannerView(_ notice: StorageFootprintBanner) -> some View {
-        let tint: Color = notice.isError ? .orange : .green
-        return HStack(spacing: 8) {
+        let tone: DMTone = notice.isError ? .warning : .success
+        return HStack(spacing: DMSpacing.sm) {
             Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(tint)
-            Text(notice.message).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button { banner = nil } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .foregroundStyle(tone.foreground)
+            Text(notice.message)
+                .font(DMFont.rowLabel)
+                .monospacedDigit()
+                .foregroundStyle(DMColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DMSpacing.sm)
+            Button { banner = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(DMColor.inkMuted)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tint.opacity(0.3)))
+        .padding(.horizontal, DMSpacing.md).padding(.vertical, DMSpacing.sm)
+        .background(tone.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous).strokeBorder(tone.stroke, lineWidth: 1))
     }
 
     private func reclamationSection(_ suggestions: [StorageReclamationSuggestion]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Label("Actionable Reclamation", systemImage: "sparkles").font(.callout.weight(.semibold))
-                StoragePillBadge(text: "\(suggestions.count)", tint: .orange)
-            }
-            ForEach(suggestions) { suggestion in
-                StorageReclamationCard(
-                    suggestion: suggestion,
-                    isRunningThisAction: activeActionID == suggestion.id,
-                    isAnyActionBusy: isBusy,
-                    onRunAction: { runReclamation(for: suggestion) }
-                )
+        DMSection(title: "Actionable Reclamation", systemImage: "sparkles") {
+            DMPill(text: "\(suggestions.count)", tone: .warning)
+        } content: {
+            DMCard(padding: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
+                        StorageReclamationCard(
+                            suggestion: suggestion,
+                            isRunningThisAction: activeActionID == suggestion.id,
+                            isAnyActionBusy: isBusy,
+                            onRunAction: { runReclamation(for: suggestion) }
+                        )
+                        if index < suggestions.count - 1 {
+                            DMHairline().padding(.leading, DMSpacing.lg + 38)
+                        }
+                    }
+                }
             }
         }
     }
 
     private func categoryBreakdownSection(_ current: StorageFootprintReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Label("Storage Categories", systemImage: "chart.bar.doc.horizontal").font(.callout.weight(.semibold))
-                Spacer(minLength: 8)
-                Text("Audited \(current.generatedAtUtc)")
-                    .font(.caption2.monospaced()).foregroundStyle(.tertiary).lineLimit(1)
-            }
-            ForEach(current.categories) { category in
-                StorageCategoryRow(category: category, onRevealInFinder: { revealInFinder(path: category.path) })
+        DMSection(title: "Storage Categories", systemImage: "chart.bar.doc.horizontal") {
+            Text("Audited \(current.generatedAtUtc)")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(DMColor.inkFaint)
+                .lineLimit(1)
+        } content: {
+            DMCard(padding: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(current.categories.enumerated()), id: \.element.id) { index, category in
+                        StorageCategoryRow(category: category, onRevealInFinder: { revealInFinder(path: category.path) })
+                        if index < current.categories.count - 1 {
+                            DMHairline().padding(.leading, DMSpacing.lg + 38)
+                        }
+                    }
+                }
             }
         }
     }
@@ -399,12 +412,14 @@ private struct StorageStackedBarView: View {
     let categories: [StorageCategoryBreakdown]
     let totalBytes: UInt64
 
+    private let barHeight: CGFloat = 6
+
     var body: some View {
         let items = categories.filter { $0.totalBytes > 0 }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
             GeometryReader { geo in
                 if totalBytes > 0 && !items.isEmpty {
-                    let spacing: CGFloat = items.count > 1 ? 2 : 0
+                    let spacing: CGFloat = items.count > 1 ? 1.5 : 0
                     let widths = segmentWidths(for: items, totalWidth: geo.size.width, spacing: spacing)
                     HStack(spacing: spacing) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, category in
@@ -412,33 +427,37 @@ private struct StorageStackedBarView: View {
                             let pct = Double(category.totalBytes) * 100.0 / Double(totalBytes)
                             let pctText = String(format: "%.1f%%", locale: Locale(identifier: "en_US_POSIX"), pct)
                             Rectangle()
-                                .fill(style.color.gradient)
-                                .frame(width: widths[index], height: 10)
+                                .fill(style.color)
+                                .frame(width: widths[index], height: barHeight)
                                 .help("\(category.label): \(StorageFootprintAnalyzer.formatBytes(category.totalBytes)) (\(pctText))")
                         }
                     }
+                    .frame(width: geo.size.width, height: barHeight, alignment: .leading)
+                    .background(DMColor.surfaceRaised)
                     .clipShape(Capsule())
                 } else {
-                    Capsule().fill(Color.secondary.opacity(0.14)).frame(width: geo.size.width, height: 10)
+                    Capsule().fill(DMColor.surfaceRaised).frame(width: geo.size.width, height: barHeight)
                 }
             }
-            .frame(height: 10)
+            .frame(height: barHeight)
 
             if items.isEmpty {
-                Text("No managed DirectMetal storage on disk yet.").font(.caption).foregroundStyle(.secondary)
+                Text("No managed DirectMetal storage on disk yet.")
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
             } else {
-                StorageFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                StorageFlowLayout(horizontalSpacing: DMSpacing.md, verticalSpacing: DMSpacing.xs + 2) {
                     ForEach(items) { category in
                         let style = StorageCategoryVisualStyle.style(for: category.id)
-                        HStack(spacing: 5) {
-                            Circle().fill(style.color).frame(width: 7, height: 7)
-                            Text(category.label).font(.caption2.weight(.medium))
+                        HStack(spacing: DMSpacing.xs + 1) {
+                            Circle().fill(style.color).frame(width: 6, height: 6)
+                            Text(category.label)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(DMColor.ink)
                             Text(StorageFootprintAnalyzer.formatBytes(category.totalBytes))
-                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(DMFont.rowCaption.monospacedDigit())
+                                .foregroundStyle(DMColor.inkMuted)
                         }
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(style.color.opacity(0.10), in: Capsule())
-                        .overlay(Capsule().strokeBorder(style.color.opacity(0.22)))
                     }
                 }
             }
@@ -467,29 +486,16 @@ private struct StorageStackedBarView: View {
 
 // MARK: - Reusable Badges, Reclamation Card & Category Row
 
-private struct StoragePillBadge: View {
-    let text: String
-    let tint: Color
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .foregroundStyle(tint)
-            .background(tint.opacity(0.14), in: Capsule())
-    }
-}
-
 private struct StorageIconBox: View {
     let icon: String
     let tint: Color
 
     var body: some View {
         Image(systemName: icon)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(tint)
-            .frame(width: 28, height: 28)
-            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .frame(width: 26, height: 26)
+            .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
     }
 }
 
@@ -510,20 +516,24 @@ private struct StorageReclamationCard: View {
 
     var body: some View {
         let style = StorageCategoryVisualStyle.style(for: suggestion.id)
-        HStack(alignment: .center, spacing: 12) {
-            StorageIconBox(icon: style.icon, tint: .orange)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(suggestion.title).font(.callout.weight(.semibold))
-                    StoragePillBadge(text: StorageFootprintAnalyzer.formatBytes(suggestion.reclaimableBytes), tint: .orange)
+        HStack(alignment: .center, spacing: DMSpacing.md) {
+            StorageIconBox(icon: style.icon, tint: DMColor.warning)
+            VStack(alignment: .leading, spacing: DMSpacing.xxs + 1) {
+                HStack(spacing: DMSpacing.sm) {
+                    Text(suggestion.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                    DMPill(text: StorageFootprintAnalyzer.formatBytes(suggestion.reclaimableBytes), tone: .warning)
                 }
                 Text(LaunchDiagnostics.redactHome(suggestion.detail))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
-            Spacer(minLength: 10)
+            Spacer(minLength: DMSpacing.md)
             if let action = actionConfig {
-                Button(action: onRunAction) {
+                Button(role: .destructive, action: onRunAction) {
                     if isRunningThisAction {
                         HStack(spacing: 5) {
                             ProgressView().controlSize(.mini)
@@ -533,18 +543,19 @@ private struct StorageReclamationCard: View {
                         Label(action.label, systemImage: "trash")
                     }
                 }
-                .controlSize(.small).buttonStyle(.borderedProminent).tint(.orange)
+                .buttonStyle(DMSecondaryButtonStyle())
                 .disabled(isAnyActionBusy)
                 .help(LaunchDiagnostics.redactHome(suggestion.commandHint))
             } else {
                 Text(LaunchDiagnostics.redactHome(suggestion.commandHint))
-                    .font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(DMColor.inkMuted)
+                    .textSelection(.enabled)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, DMSpacing.lg)
+        .padding(.vertical, DMSpacing.md - 1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.orange.opacity(0.24)))
     }
 }
 
@@ -557,44 +568,49 @@ private struct StorageCategoryRow: View {
         let redactedPath = LaunchDiagnostics.redactHome(category.path)
         let directoryExists = StorageDirectoryInspector.isRealDirectory(atPath: category.path)
 
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: DMSpacing.md) {
             StorageIconBox(icon: style.icon, tint: style.color)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(category.label).font(.callout.weight(.semibold))
-                    StoragePillBadge(text: style.itemCountLabel(category.itemCount), tint: .secondary)
+            VStack(alignment: .leading, spacing: DMSpacing.xxs + 1) {
+                HStack(spacing: DMSpacing.sm) {
+                    Text(category.label)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
+                    DMPill(text: style.itemCountLabel(category.itemCount))
                 }
                 Text(redactedPath)
-                    .font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(DMColor.inkFaint)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 if !category.note.isEmpty {
                     Text(LaunchDiagnostics.redactHome(category.note))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 10)
-            VStack(alignment: .trailing, spacing: 2) {
+            Spacer(minLength: DMSpacing.md)
+            VStack(alignment: .trailing, spacing: DMSpacing.xxs) {
                 Text(StorageFootprintAnalyzer.formatBytes(category.totalBytes))
-                    .font(.callout.weight(.semibold).monospacedDigit())
+                    .font(DMFont.metric)
+                    .foregroundStyle(DMColor.ink)
                 if category.reclaimableBytes > 0 {
                     Text("\(StorageFootprintAnalyzer.formatBytes(category.reclaimableBytes)) reclaimable")
-                        .font(.caption2.weight(.medium).monospacedDigit()).foregroundStyle(.orange)
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(DMColor.warning)
                 }
             }
             Button(action: onRevealInFinder) {
-                Image(systemName: "folder").font(.system(size: 13, weight: .medium))
+                Image(systemName: "folder").font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(directoryExists ? Color.secondary : Color.secondary.opacity(0.35))
+            .foregroundStyle(directoryExists ? DMColor.inkMuted : DMColor.inkFaint.opacity(0.6))
             .disabled(!directoryExists)
             .help(directoryExists ? "Reveal \(redactedPath) in Finder" : "Directory does not exist on disk yet")
             .accessibilityLabel("Reveal \(category.label) in Finder")
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, DMSpacing.lg)
+        .padding(.vertical, DMSpacing.md - 1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.secondary.opacity(0.12)))
     }
 }
 

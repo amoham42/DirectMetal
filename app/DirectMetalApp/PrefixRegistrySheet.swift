@@ -26,15 +26,21 @@ private enum RegistryDisplayFormat {
 
     static func dllOverridePill(_ rawValue: String) -> (label: String, color: Color) {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return ("Disabled", .red) }
+        if trimmed.isEmpty { return ("Disabled", DMColor.danger) }
+        return (trimmed, dllOverrideTone(trimmed).foreground)
+    }
+
+    /// Restrained tone for a DLL override mode: native-first loads take the accent, builtin / mixed
+    /// orders stay neutral, and an empty (disabled) override reads as destructive.
+    static func dllOverrideTone(_ rawValue: String) -> DMTone {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .danger }
         let normalized = trimmed.lowercased().split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .joined(separator: ",")
         switch normalized {
-        case "native", "n": return (trimmed, .blue)
-        case "builtin", "b": return (trimmed, .teal)
-        case "native,builtin", "builtin,native", "n,b", "b,n": return (trimmed, .indigo)
-        default: return (trimmed, .secondary)
+        case "native", "n", "native,builtin", "n,b": return .accent
+        default: return .neutral
         }
     }
 
@@ -99,9 +105,7 @@ struct PrefixRegistrySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
-            Divider()
             contentArea.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
             footerBar
         }
         .frame(minWidth: 620, idealWidth: 700, minHeight: 460, idealHeight: 540)
@@ -111,20 +115,12 @@ struct PrefixRegistrySheet: View {
     // MARK: Header & footer
 
     private var headerBar: some View {
-        HStack(spacing: 10) {
-            Label("Wine Registry Inspector", systemImage: "doc.text.magnifyingglass")
-                .font(.title3.bold()).lineLimit(1)
-
-            Text(prefixName)
-                .font(.caption.monospaced().weight(.semibold)).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
-                .padding(.horizontal, 8).padding(.vertical, 2.5)
-                .background(Color.secondary.opacity(0.12), in: Capsule())
-                .textSelection(.enabled)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 7) {
+        DMSheetHeader(
+            title: "Wine Registry Inspector",
+            subtitle: "Prefix “\(prefixName)” · user.reg & system.reg",
+            systemImage: "doc.text.magnifyingglass"
+        ) {
+            HStack(spacing: DMSpacing.sm - 1) {
                 Button { loadRegistry() } label: {
                     if isLoading {
                         HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Refreshing…") }
@@ -149,18 +145,18 @@ struct PrefixRegistrySheet: View {
                 .help("Reveal prefix directory in Finder")
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
+        DMSheetFooter {
             Text(LaunchDiagnostics.redactHome(prefixURL.path))
-                .font(.caption.monospaced()).foregroundStyle(.tertiary)
-                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-            Spacer(minLength: 12)
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                .font(.caption.monospaced()).foregroundStyle(DMColor.inkFaint)
+                .truncationMode(.middle).textSelection(.enabled)
+        } trailing: {
+            Button("Done") { dismiss() }
+                .buttonStyle(DMPrimaryButtonStyle())
+                .keyboardShortcut(.cancelAction)
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
     }
 
     // MARK: Content
@@ -168,16 +164,16 @@ struct PrefixRegistrySheet: View {
     @ViewBuilder
     private var contentArea: some View {
         if isLoading && !hasLoaded {
-            VStack(spacing: 10) {
+            VStack(spacing: DMSpacing.md - 2) {
                 ProgressView()
-                Text("Inspecting Wine registry hives…").font(.callout).foregroundStyle(.secondary)
+                Text("Inspecting Wine registry hives…").font(.callout).foregroundStyle(DMColor.inkMuted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let error = loadError {
             errorStateView(error)
         } else if let summary {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DMSpacing.xl - 4) {
                     if let msg = tuneStatusMessage { tuneStatusBanner(msg, isError: tuneStatusIsError) }
                     if !summary.warnings.isEmpty { warningsBanner(summary.warnings) }
                     overviewGrid(summary)
@@ -185,7 +181,8 @@ struct PrefixRegistrySheet: View {
                     hiveSizesCard(summary)
                     dllOverridesCard(summary)
                 }
-                .padding(20)
+                .padding(.horizontal, DMSpacing.xl - 4)
+                .padding(.vertical, DMSpacing.lg + 2)
             }
         }
     }
@@ -193,7 +190,7 @@ struct PrefixRegistrySheet: View {
     // MARK: Overview & hive cards
 
     private func overviewGrid(_ summary: PrefixRegistrySummary) -> some View {
-        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        let columns = [GridItem(.flexible(), spacing: DMSpacing.md - 2), GridItem(.flexible(), spacing: DMSpacing.md - 2)]
         let range = PrefixRegistryInspector.standardDPIRange
         let dpiOutOfRange = summary.logPixelsDPI.map { !range.contains($0) } ?? false
         let dpiValue = summary.logPixelsDPI.map(RegistryDisplayFormat.dpiText) ?? "Default (unset)"
@@ -209,20 +206,22 @@ struct PrefixRegistrySheet: View {
             return trimmed.isEmpty ? "Disabled (empty)" : trimmed
         } ?? "Default"
 
-        return LazyVGrid(columns: columns, spacing: 10) {
-            metricCard("Windows Version", icon: "desktopcomputer",
-                       value: summary.windowsVersion ?? "Not set",
-                       monospaced: summary.windowsVersion != nil, muted: summary.windowsVersion == nil)
-            metricCard("Retina DPI (LogPixels)", icon: "display", value: dpiValue,
-                       subtitle: dpiOutOfRange ? "Outside standard \(range.lowerBound)–\(range.upperBound) DPI range" : nil,
-                       monospaced: summary.logPixelsDPI != nil, muted: summary.logPixelsDPI == nil, orange: dpiOutOfRange)
-            metricCard("Virtual Desktop", icon: "macwindow.on.rectangle",
-                       value: desktopValue, subtitle: desktopSub,
-                       monospaced: summary.virtualDesktopName != nil, muted: summary.virtualDesktopName == nil)
-            metricCard("Audio Driver", icon: "speaker.wave.2", value: audioValue,
-                       subtitle: audioDisabled ? "Audio output disabled in registry" : nil,
-                       monospaced: summary.audioDriver != nil && !audioDisabled,
-                       muted: summary.audioDriver == nil, orange: audioDisabled)
+        return DMSection("Overview", systemImage: "gauge.with.dots.needle.33percent") {
+            LazyVGrid(columns: columns, spacing: DMSpacing.md - 2) {
+                metricCard("Windows Version", icon: "desktopcomputer",
+                           value: summary.windowsVersion ?? "Not set",
+                           monospaced: summary.windowsVersion != nil, muted: summary.windowsVersion == nil)
+                metricCard("Retina DPI (LogPixels)", icon: "display", value: dpiValue,
+                           subtitle: dpiOutOfRange ? "Outside standard \(range.lowerBound)–\(range.upperBound) DPI range" : nil,
+                           monospaced: summary.logPixelsDPI != nil, muted: summary.logPixelsDPI == nil, orange: dpiOutOfRange)
+                metricCard("Virtual Desktop", icon: "macwindow.on.rectangle",
+                           value: desktopValue, subtitle: desktopSub,
+                           monospaced: summary.virtualDesktopName != nil, muted: summary.virtualDesktopName == nil)
+                metricCard("Audio Driver", icon: "speaker.wave.2", value: audioValue,
+                           subtitle: audioDisabled ? "Audio output disabled in registry" : nil,
+                           monospaced: summary.audioDriver != nil && !audioDisabled,
+                           muted: summary.audioDriver == nil, orange: audioDisabled)
+            }
         }
     }
 
@@ -230,53 +229,53 @@ struct PrefixRegistrySheet: View {
         _ title: String, icon: String, value: String, subtitle: String? = nil,
         monospaced: Bool = false, muted: Bool = false, orange: Bool = false
     ) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    if orange { Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange) }
+        DMCard(padding: DMSpacing.md) {
+            VStack(alignment: .leading, spacing: DMSpacing.xs + 1) {
+                Label(title, systemImage: icon)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(orange ? DMColor.warning : DMColor.inkMuted)
+                    .lineLimit(1)
+                HStack(spacing: DMSpacing.sm - 2) {
+                    if orange { Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(DMColor.warning) }
                     Text(value)
                         .font(monospaced ? .callout.monospaced().weight(.semibold) : .callout.weight(.semibold))
-                        .foregroundStyle(orange ? Color.orange : (muted ? Color.secondary : Color.primary))
+                        .monospacedDigit()
+                        .foregroundStyle(orange ? DMColor.warning : (muted ? DMColor.inkMuted : DMColor.ink))
                         .lineLimit(2).textSelection(.enabled)
                 }
                 if let subtitle {
                     Text(subtitle).font(.caption2)
-                        .foregroundStyle(orange ? Color.orange : Color.secondary)
+                        .foregroundStyle(orange ? DMColor.warning : DMColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading).padding(.top, 2)
-        } label: {
-            Label(title, systemImage: icon).font(.caption.weight(.semibold))
-                .foregroundStyle(orange ? Color.orange : Color.secondary)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
         }
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(orange ? Color.orange.opacity(0.45) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous)
+            .strokeBorder(orange ? DMTone.warning.stroke : Color.clear, lineWidth: 1))
     }
 
     private func hiveSizesCard(_ summary: PrefixRegistrySummary) -> some View {
-        GroupBox {
-            HStack(spacing: 16) {
-                hiveStatColumn("user.reg", present: summary.hasUserReg, bytes: summary.userRegBytes, sections: summary.userSectionCount)
-                Divider().frame(height: 28)
-                hiveStatColumn("system.reg", present: summary.hasSystemReg, bytes: summary.systemRegBytes, sections: summary.systemSectionCount)
+        DMSection("Registry Hive Sizes", systemImage: "internaldrive") {
+            DMCard {
+                HStack(spacing: DMSpacing.lg) {
+                    hiveStatColumn("user.reg", present: summary.hasUserReg, bytes: summary.userRegBytes, sections: summary.userSectionCount)
+                    Rectangle().fill(DMColor.hairline).frame(width: 1, height: 28)
+                    hiveStatColumn("system.reg", present: summary.hasSystemReg, bytes: summary.systemRegBytes, sections: summary.systemSectionCount)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
-        } label: {
-            Label("Registry Hive Sizes", systemImage: "internaldrive")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
         }
     }
 
     private func hiveStatColumn(_ fileName: String, present: Bool, bytes: UInt64, sections: Int) -> some View {
-        HStack(spacing: 7) {
-            Text(fileName).font(.callout.monospaced().weight(.semibold))
+        HStack(spacing: DMSpacing.sm - 1) {
+            Text(fileName).font(.callout.monospaced().weight(.semibold)).foregroundStyle(DMColor.ink)
             if present {
-                Text(RegistryDisplayFormat.byteSize(bytes)).font(.callout.monospacedDigit().weight(.medium))
-                Text("·").foregroundStyle(.tertiary)
-                Text(RegistryDisplayFormat.sectionCount(sections)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(RegistryDisplayFormat.byteSize(bytes)).font(DMFont.metric).foregroundStyle(DMColor.ink)
+                Text("·").foregroundStyle(DMColor.inkFaint)
+                Text(RegistryDisplayFormat.sectionCount(sections)).font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
             } else {
-                pillBadge("Missing", color: .orange, monospaced: false)
+                DMPill(text: "Missing", tone: .warning)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -285,113 +284,102 @@ struct PrefixRegistrySheet: View {
     // MARK: Warnings & DLL overrides
 
     private func warningsBanner(_ warnings: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        VStack(alignment: .leading, spacing: DMSpacing.sm - 2) {
+            HStack(spacing: DMSpacing.sm - 2) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DMColor.warning)
                 Text(warnings.count == 1 ? "Registry Warning" : "Registry Warnings (\(warnings.count))")
-                    .font(.callout.weight(.semibold)).foregroundStyle(.orange)
+                    .font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(DMColor.warning)
             }
             ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
-                HStack(alignment: .top, spacing: 6) {
-                    Text("•").font(.callout.weight(.semibold)).foregroundStyle(.orange)
+                HStack(alignment: .top, spacing: DMSpacing.sm - 2) {
+                    Text("•").font(.callout.weight(.semibold)).foregroundStyle(DMColor.warning)
                     Text(LaunchDiagnostics.redactHome(warning))
-                        .font(.caption).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .font(.caption).foregroundStyle(DMColor.ink)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.orange.opacity(0.3)))
+        .padding(.horizontal, DMSpacing.md).padding(.vertical, DMSpacing.md - 2)
+        .background(DMTone.warning.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous).strokeBorder(DMTone.warning.stroke, lineWidth: 1))
     }
 
     private func dllOverridesCard(_ summary: PrefixRegistrySummary) -> some View {
         let total = summary.dllOverrides.count
         let visible = filteredDLLOverrides
 
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                if showDLLSearchField { dllSearchBar(visibleCount: visible.count, totalCount: total) }
+        return DMSection(title: "DLL Overrides", systemImage: "puzzlepiece.extension") {
+            DMPill(text: "\(total)", monospaced: true)
+        } content: {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+                    if showDLLSearchField { dllSearchBar(visibleCount: visible.count, totalCount: total) }
 
-                if total == 0 {
-                    HStack(spacing: 10) {
-                        Image(systemName: "puzzlepiece.extension").font(.title3).foregroundStyle(.tertiary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("No DLL overrides configured").font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                            Text("Entries under [Software\\Wine\\DllOverrides] will appear here when present.")
-                                .font(.caption).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
-                } else if visible.isEmpty {
-                    HStack(spacing: 8) {
-                        Text("No DLL overrides match “\(dllSearchText.trimmingCharacters(in: .whitespacesAndNewlines))”.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Clear Filter") { dllSearchText = "" }.buttonStyle(.link).font(.callout)
-                    }
-                    .padding(.vertical, 4)
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(visible.enumerated()), id: \.element.name) { idx, item in
-                            if idx > 0 { Divider() }
-                            let pill = RegistryDisplayFormat.dllOverridePill(item.mode)
-                            HStack(spacing: 10) {
-                                Text(item.name).font(.callout.monospaced())
-                                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                                Spacer(minLength: 8)
-                                pillBadge(pill.label, color: pill.color, monospaced: true)
-                                if summary.hasUserReg {
-                                    Button {
-                                        applyTune(label: "Removed DLL override \(item.name)") {
-                                            _ = try PrefixRegistryTuner.setDllOverride(dll: item.name, mode: nil, in: prefixURL, prefixName: prefixName)
-                                        }
-                                    } label: {
-                                        Image(systemName: "minus.circle")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(isGameRunning || isMutating)
-                                    .help("Remove “\(item.name)” DLL override from user.reg")
-                                }
+                    if total == 0 {
+                        HStack(spacing: DMSpacing.md - 2) {
+                            Image(systemName: "puzzlepiece.extension").font(.title3).foregroundStyle(DMColor.inkFaint)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("No DLL overrides configured").font(.callout.weight(.medium)).foregroundStyle(DMColor.inkMuted)
+                                Text("Entries under [Software\\Wine\\DllOverrides] will appear here when present.")
+                                    .font(.caption).foregroundStyle(DMColor.inkFaint)
                             }
-                            .padding(.vertical, 6)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, DMSpacing.xs)
+                    } else if visible.isEmpty {
+                        HStack(spacing: DMSpacing.sm) {
+                            Text("No DLL overrides match “\(dllSearchText.trimmingCharacters(in: .whitespacesAndNewlines))”.")
+                                .font(.callout).foregroundStyle(DMColor.inkMuted)
+                            Spacer()
+                            Button("Clear Filter") { dllSearchText = "" }.buttonStyle(.link).font(.callout)
+                        }
+                        .padding(.vertical, DMSpacing.xs)
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(visible.enumerated()), id: \.element.name) { idx, item in
+                                if idx > 0 { DMHairline() }
+                                let pill = RegistryDisplayFormat.dllOverridePill(item.mode)
+                                HStack(spacing: DMSpacing.md - 2) {
+                                    Text(item.name).font(.callout.monospaced()).foregroundStyle(DMColor.ink)
+                                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                                    Spacer(minLength: DMSpacing.sm)
+                                    DMPill(text: pill.label, tone: RegistryDisplayFormat.dllOverrideTone(item.mode), monospaced: true)
+                                    if summary.hasUserReg {
+                                        Button {
+                                            applyTune(label: "Removed DLL override \(item.name)") {
+                                                _ = try PrefixRegistryTuner.setDllOverride(dll: item.name, mode: nil, in: prefixURL, prefixName: prefixName)
+                                            }
+                                        } label: {
+                                            Image(systemName: "minus.circle")
+                                                .foregroundStyle(DMColor.inkMuted)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(isGameRunning || isMutating)
+                                        .help("Remove “\(item.name)” DLL override from user.reg")
+                                    }
+                                }
+                                .padding(.vertical, DMSpacing.sm - 2)
+                            }
                         }
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-        } label: {
-            HStack(spacing: 7) {
-                Label("DLL Overrides", systemImage: "puzzlepiece.extension").font(.headline)
-                pillBadge("\(total)", color: .secondary, monospaced: true)
             }
         }
     }
 
     private func dllSearchBar(visibleCount: Int, totalCount: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.caption)
+        HStack(spacing: DMSpacing.sm) {
+            Image(systemName: "magnifyingglass").foregroundStyle(DMColor.inkMuted).font(.caption)
             TextField("Filter DLL overrides by name or mode…", text: $dllSearchText)
                 .textFieldStyle(.plain).font(.callout)
             if !dllSearchText.isEmpty {
-                Text("\(visibleCount) of \(totalCount)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Button { dllSearchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                Text("\(visibleCount) of \(totalCount)").font(.caption.monospacedDigit()).foregroundStyle(DMColor.inkMuted)
+                Button { dllSearchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DMColor.inkFaint) }
                     .buttonStyle(.plain).help("Clear DLL filter")
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.secondary.opacity(0.18)))
-    }
-
-    private func pillBadge(_ label: String, color: Color, monospaced: Bool) -> some View {
-        Text(label)
-            .font(.system(size: 10.5, weight: .semibold, design: monospaced ? .monospaced : .rounded))
-            .foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.14), in: Capsule())
-            .fixedSize()
+        .padding(.horizontal, DMSpacing.sm + 1).padding(.vertical, DMSpacing.xs + 1)
+        .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
     }
 
     // MARK: Error state & actions
@@ -406,10 +394,10 @@ struct PrefixRegistrySheet: View {
         }()
 
         return VStack(spacing: 10) {
-            Image(systemName: "doc.questionmark").font(.system(size: 34)).foregroundStyle(.tertiary)
-            Text(title).font(.headline)
+            Image(systemName: "doc.questionmark").font(.system(size: 34)).foregroundStyle(DMColor.inkFaint)
+            Text(title).font(.headline).foregroundStyle(DMColor.ink)
             Text(error.localizedDescription)
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(DMColor.inkMuted)
                 .multilineTextAlignment(.center).frame(maxWidth: 460).textSelection(.enabled)
             HStack(spacing: 10) {
                 Button { loadRegistry() } label: { Label("Retry", systemImage: "arrow.clockwise") }
@@ -417,9 +405,10 @@ struct PrefixRegistrySheet: View {
                     Button { revealPrefixInFinder() } label: { Label("Reveal in Finder", systemImage: "folder") }
                 }
             }
-            .padding(.top, 4)
+            .controlSize(.small)
+            .padding(.top, DMSpacing.xs)
         }
-        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(DMSpacing.xl).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func loadRegistry() {
@@ -458,21 +447,22 @@ struct PrefixRegistrySheet: View {
     // MARK: Quick Tune Registry (Zero-Spawn Atomic Edits)
 
     private func tuneStatusBanner(_ message: String, isError: Bool) -> some View {
-        HStack(spacing: 8) {
+        let tone: DMTone = isError ? .danger : .success
+        return HStack(spacing: DMSpacing.sm) {
             Image(systemName: isError ? "xmark.octagon.fill" : "checkmark.circle.fill")
-                .foregroundStyle(isError ? .red : .green)
+                .foregroundStyle(tone.foreground)
             Text(LaunchDiagnostics.redactHome(message))
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.medium)).foregroundStyle(DMColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
+            Spacer(minLength: DMSpacing.xs)
             Button { tuneStatusMessage = nil } label: {
-                Image(systemName: "xmark").font(.caption2).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.caption2).foregroundStyle(DMColor.inkMuted)
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background((isError ? Color.red : Color.green).opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder((isError ? Color.red : Color.green).opacity(0.28)))
+        .padding(.horizontal, DMSpacing.md).padding(.vertical, DMSpacing.sm)
+        .background(tone.fill, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous).strokeBorder(tone.stroke, lineWidth: 1))
     }
 
     private func quickTuneCard(_ summary: PrefixRegistrySummary) -> some View {
@@ -482,86 +472,84 @@ struct PrefixRegistrySheet: View {
             (nil, "Off"), ("1280x720", "720p"), ("1920x1080", "1080p"), ("2560x1440", "1440p"),
         ]
 
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Text("Retina DPI").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 96, alignment: .leading)
-                    ForEach(dpiPresets, id: \.dpi) { preset in
-                        let active = summary.logPixelsDPI == preset.dpi
-                        Button(preset.label) {
-                            applyTune(label: "Set LogPixels DPI to \(preset.dpi) in user.reg") {
-                                _ = try PrefixRegistryTuner.setLogPixelsDPI(preset.dpi, in: prefixURL, prefixName: prefixName)
+        return DMSection(title: "Quick Tune Registry", systemImage: "slider.horizontal.3", caption: "Zero-spawn atomic edits") {
+            if isMutating { ProgressView().controlSize(.mini) }
+        } content: {
+            VStack(alignment: .leading, spacing: DMSpacing.sm) {
+                DMFormCard {
+                    DMSettingRow(title: "Retina DPI", caption: "LogPixels in user.reg") {
+                        HStack(spacing: DMSpacing.sm - 2) {
+                            ForEach(dpiPresets, id: \.dpi) { preset in
+                                let active = summary.logPixelsDPI == preset.dpi
+                                Button(preset.label) {
+                                    applyTune(label: "Set LogPixels DPI to \(preset.dpi) in user.reg") {
+                                        _ = try PrefixRegistryTuner.setLogPixelsDPI(preset.dpi, in: prefixURL, prefixName: prefixName)
+                                    }
+                                }
+                                .controlSize(.small)
+                                .buttonStyle(.bordered)
+                                .tint(active ? DMColor.accent : nil)
+                                .monospacedDigit()
+                                .disabled(tuneDisabled)
                             }
                         }
-                        .controlSize(.small)
-                        .buttonStyle(.bordered)
-                        .tint(active ? .accentColor : nil)
-                        .disabled(tuneDisabled)
                     }
-                    Spacer()
-                }
 
-                HStack(spacing: 8) {
-                    Text("Virtual Desktop").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 96, alignment: .leading)
-                    ForEach(desktopPresets, id: \.label) { preset in
-                        let active = (preset.res == nil && summary.virtualDesktopName == nil)
-                            || (preset.res != nil && summary.virtualDesktopName != nil && summary.virtualDesktopResolution == preset.res)
-                        Button(preset.label) {
-                            let label = preset.res.map { "Enabled virtual desktop (\($0))" } ?? "Disabled virtual desktop"
-                            applyTune(label: label) {
-                                _ = try PrefixRegistryTuner.setVirtualDesktop(resolution: preset.res, in: prefixURL, prefixName: prefixName)
+                    DMSettingRow(title: "Virtual Desktop", caption: "Explorer desktop resolution") {
+                        HStack(spacing: DMSpacing.sm - 2) {
+                            ForEach(desktopPresets, id: \.label) { preset in
+                                let active = (preset.res == nil && summary.virtualDesktopName == nil)
+                                    || (preset.res != nil && summary.virtualDesktopName != nil && summary.virtualDesktopResolution == preset.res)
+                                Button(preset.label) {
+                                    let label = preset.res.map { "Enabled virtual desktop (\($0))" } ?? "Disabled virtual desktop"
+                                    applyTune(label: label) {
+                                        _ = try PrefixRegistryTuner.setVirtualDesktop(resolution: preset.res, in: prefixURL, prefixName: prefixName)
+                                    }
+                                }
+                                .controlSize(.small)
+                                .buttonStyle(.bordered)
+                                .tint(active ? DMColor.accent : nil)
+                                .disabled(tuneDisabled)
                             }
                         }
-                        .controlSize(.small)
-                        .buttonStyle(.bordered)
-                        .tint(active ? .accentColor : nil)
-                        .disabled(tuneDisabled)
                     }
-                    Spacer()
-                }
 
-                Divider()
-
-                HStack(spacing: 8) {
-                    Text("Add Override").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 96, alignment: .leading)
-                    TextField("DLL name (e.g. d3d12, nvapi64)", text: $newDllName)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption.monospaced())
-                        .disabled(tuneDisabled)
-                    Picker("", selection: $newDllMode) {
-                        Text("native,builtin").tag("native,builtin")
-                        Text("native").tag("native")
-                        Text("builtin").tag("builtin")
-                        Text("builtin,native").tag("builtin,native")
-                        Text("Disabled").tag("")
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 120)
-                    .disabled(tuneDisabled)
-                    Button("Set") {
-                        let dll = newDllName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let mode = newDllMode
-                        guard !dll.isEmpty else { return }
-                        applyTune(label: "Set DLL override \(dll)=\(mode.isEmpty ? "disabled" : mode)", clearDllInput: true) {
-                            _ = try PrefixRegistryTuner.setDllOverride(dll: dll, mode: mode, in: prefixURL, prefixName: prefixName)
+                    DMFieldRow(title: "Add Override", caption: "[Software\\Wine\\DllOverrides]", showsDivider: false) {
+                        HStack(spacing: DMSpacing.sm) {
+                            TextField("DLL name (e.g. d3d12, nvapi64)", text: $newDllName)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.caption.monospaced())
+                                .disabled(tuneDisabled)
+                            Picker("", selection: $newDllMode) {
+                                Text("native,builtin").tag("native,builtin")
+                                Text("native").tag("native")
+                                Text("builtin").tag("builtin")
+                                Text("builtin,native").tag("builtin,native")
+                                Text("Disabled").tag("")
+                            }
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .frame(width: 120)
+                            .disabled(tuneDisabled)
+                            Button("Set") {
+                                let dll = newDllName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let mode = newDllMode
+                                guard !dll.isEmpty else { return }
+                                applyTune(label: "Set DLL override \(dll)=\(mode.isEmpty ? "disabled" : mode)", clearDllInput: true) {
+                                    _ = try PrefixRegistryTuner.setDllOverride(dll: dll, mode: mode, in: prefixURL, prefixName: prefixName)
+                                }
+                            }
+                            .controlSize(.small)
+                            .disabled(tuneDisabled || newDllName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
-                    .controlSize(.small)
-                    .disabled(tuneDisabled || newDllName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 if isGameRunning {
                     Label("Quit the running game before editing user.reg.", systemImage: "info.circle")
-                        .font(.caption2).foregroundStyle(.orange)
+                        .font(.caption2).foregroundStyle(DMColor.warning)
+                        .padding(.horizontal, DMSpacing.xxs)
                 }
-            }
-            .padding(.top, 4)
-        } label: {
-            HStack(spacing: 6) {
-                Label("Quick Tune Registry (Zero-Spawn Atomic)", systemImage: "slider.horizontal.3")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                if isMutating { ProgressView().controlSize(.mini) }
             }
         }
     }

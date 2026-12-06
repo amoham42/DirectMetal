@@ -239,33 +239,37 @@ struct RuntimeSetupCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "shippingbox.and.arrow.backward.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(DMColor.inkMuted)
-                VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DMSpacing.md) {
+            HStack(alignment: .top, spacing: DMSpacing.md + 2) {
+                Image(systemName: "shippingbox.and.arrow.backward")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(DMColor.accent)
+                    .frame(width: 40, height: 40)
+                    .background(DMColor.accentSurface, in: RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous))
+                VStack(alignment: .leading, spacing: DMSpacing.xs) {
                     Text("Set up the DirectMetal Runtime")
-                        .font(.title3.bold())
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(DMColor.ink)
                     Text("DirectMetal Lite downloads the notarized MetalSharp-Wine \(RuntimeManager.arm64ecVersion) ARM64EC + FEX runtime once. Every byte is SHA-256 verified and its Apple Developer ID signature checked before install.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowLabel)
+                        .foregroundStyle(DMColor.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             if vm.runtimeInstallRunning {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: DMSpacing.xs + 2) {
                     if vm.runtimeInstallFraction >= 0 {
                         ProgressView(value: min(max(vm.runtimeInstallFraction, 0), 1))
+                            .tint(DMColor.accent)
                     } else {
-                        ProgressView().progressViewStyle(.linear)
+                        ProgressView().progressViewStyle(.linear).tint(DMColor.accent)
                     }
                     HStack {
                         Text(vm.runtimeInstallPhase)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Spacer(minLength: 8)
+                        Spacer(minLength: DMSpacing.sm)
                         if vm.runtimeInstallBytes > 0 {
                             Text(vm.runtimeInstallTotal > 0
                                  ? "\(mb(vm.runtimeInstallBytes)) / \(mb(vm.runtimeInstallTotal))"
@@ -273,39 +277,37 @@ struct RuntimeSetupCard: View {
                                 .monospacedDigit()
                         }
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
                 }
             } else {
-                HStack(spacing: 10) {
+                HStack(spacing: DMSpacing.md) {
                     Button {
                         vm.installRuntime()
                     } label: {
                         Label("Install DirectMetal Runtime (\(RuntimeManager.archiveSizeLabel), SHA-256 & Apple Notarized)",
                               systemImage: "arrow.down.circle.fill")
-                            .font(.headline)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(DMPrimaryButtonStyle(large: true))
                     Spacer(minLength: 0)
                 }
                 if let err = vm.runtimeInstallError {
                     Label(err, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.warning)
                         .lineLimit(3)
                         .textSelection(.enabled)
                 }
             }
 
             Text("Installs to \(RuntimeManager.userARM64ECRuntimeDir().path)")
-                .font(.caption2.monospaced())
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(DMColor.inkFaint)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
         }
-        .padding(18)
+        .padding(DMSpacing.lg + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DMColor.accentSurface, in: RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous).strokeBorder(DMColor.accent.opacity(0.30)))
@@ -325,29 +327,38 @@ struct UpdatesSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Label("Software Updates", systemImage: "arrow.down.circle")
-                    .font(.title2.bold())
-                Spacer()
-                if vm.updateChecking { ProgressView().controlSize(.small) }
-                Button("Check Again") { vm.checkForUpdates() }
-                    .disabled(vm.updateChecking || busy)
+        VStack(alignment: .leading, spacing: 0) {
+            DMSheetHeader(
+                title: "Software Updates",
+                subtitle: "DirectMetal app and MetalSharp-Wine runtime",
+                systemImage: "arrow.down.circle"
+            ) {
+                HStack(spacing: DMSpacing.sm) {
+                    if vm.updateChecking { ProgressView().controlSize(.small) }
+                    Button("Check Again") { vm.checkForUpdates() }
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .disabled(vm.updateChecking || busy)
+                }
             }
-            appCard
-            runtimeCard
-            HStack(alignment: .top) {
+
+            VStack(alignment: .leading, spacing: DMSpacing.lg + 4) {
+                appCard
+                runtimeCard
                 Text("Downloads come from GitHub Releases over HTTPS. Every update is SHA-256 verified and code-signature checked before anything on disk is replaced; the app swap is atomic and rolls back on failure.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkFaint)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 12)
+            }
+            .padding(.horizontal, DMSpacing.xl - 4)
+            .padding(.vertical, DMSpacing.lg + 2)
+
+            DMSheetFooter {
                 Button("Done") { dismiss() }
+                    .buttonStyle(DMPrimaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
                     .disabled(busy)
             }
         }
-        .padding(22)
         .frame(width: 620)
         .onAppear {
             if vm.dualStatus == nil && !vm.updateChecking { vm.checkForUpdates() }
@@ -355,161 +366,171 @@ struct UpdatesSheet: View {
     }
 
     private func versionRow(current: String, latest: String?, available: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(current).font(.system(.title3, design: .monospaced).weight(.semibold))
-            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
+            Text(current)
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .foregroundStyle(DMColor.ink)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(DMColor.inkFaint)
             Text(latest ?? "—")
-                .font(.system(.title3, design: .monospaced).weight(.semibold))
-                .foregroundStyle(available ? Color.green : Color.primary)
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .foregroundStyle(available ? DMColor.success : DMColor.ink)
             if available {
-                Text("NEW")
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 6).padding(.vertical, 1.5)
-                    .foregroundStyle(.white)
-                    .background(Color.green, in: Capsule())
+                DMPill(text: "NEW", tone: .success)
             }
         }
     }
 
     private func progressBlock(fraction: Double, phase: String, bytes: Int64, total: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: DMSpacing.xs + 1) {
             if fraction >= 0 {
-                ProgressView(value: min(max(fraction, 0), 1))
+                ProgressView(value: min(max(fraction, 0), 1)).tint(DMColor.accent)
             } else {
-                ProgressView().progressViewStyle(.linear)
+                ProgressView().progressViewStyle(.linear).tint(DMColor.accent)
             }
             HStack {
                 Text(phase).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 8)
+                Spacer(minLength: DMSpacing.sm)
                 if bytes > 0 {
                     Text(total > 0 ? "\(mb(bytes)) / \(mb(total))" : mb(bytes)).monospacedDigit()
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(DMFont.rowCaption)
+            .foregroundStyle(DMColor.inkMuted)
         }
     }
 
     private var appCard: some View {
         let app = vm.dualStatus?.app ?? vm.updateResult
         let edition = AppUpdater.runningEdition()
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                versionRow(current: app?.currentVersion ?? RuntimeLauncher.appVersion(), latest: app?.latestVersion,
-                           available: app?.updateAvailable ?? false)
-                if let app {
-                    if app.disabled {
-                        Text("Update checks are disabled (DIRECTMETAL_DISABLE_UPDATE_CHECK=1).").font(.callout).foregroundStyle(.secondary)
-                    } else if let err = app.error {
-                        Label(err, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
-                    } else if !app.updateAvailable && vm.appUpdateInstalledURL == nil {
-                        Label("DirectMetal is up to date.", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
+        return DMSection("\(edition.displayName) App", systemImage: "app.badge") {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+                    versionRow(current: app?.currentVersion ?? RuntimeLauncher.appVersion(), latest: app?.latestVersion,
+                               available: app?.updateAvailable ?? false)
+                    if let app {
+                        if app.disabled {
+                            Text("Update checks are disabled (DIRECTMETAL_DISABLE_UPDATE_CHECK=1).")
+                                .font(DMFont.rowLabel).foregroundStyle(DMColor.inkMuted)
+                        } else if let err = app.error {
+                            Label(err, systemImage: "exclamationmark.triangle.fill")
+                                .font(DMFont.rowCaption).foregroundStyle(DMColor.warning)
+                        } else if !app.updateAvailable && vm.appUpdateInstalledURL == nil {
+                            Label("DirectMetal is up to date.", systemImage: "checkmark.circle.fill")
+                                .font(DMFont.rowLabel).foregroundStyle(DMColor.success)
+                        }
+                    } else if vm.updateChecking {
+                        Text("Checking GitHub Releases…").font(DMFont.rowLabel).foregroundStyle(DMColor.inkMuted)
                     }
-                } else if vm.updateChecking {
-                    Text("Checking GitHub Releases…").font(.callout).foregroundStyle(.secondary)
-                }
 
-                if vm.appUpdateRunning {
-                    progressBlock(fraction: vm.appUpdateFraction, phase: vm.appUpdatePhase,
-                                  bytes: vm.appUpdateBytes, total: vm.appUpdateTotal)
-                } else if let installed = vm.appUpdateInstalledURL {
-                    HStack(spacing: 10) {
-                        Label("Installed \(installed.lastPathComponent) — relaunch to finish.", systemImage: "checkmark.seal.fill")
-                            .font(.callout)
-                            .foregroundStyle(.green)
-                        Spacer(minLength: 8)
-                        Button {
-                            vm.relaunchAfterUpdate()
-                        } label: {
-                            Label("Relaunch DirectMetal", systemImage: "arrow.clockwise.circle.fill")
+                    if vm.appUpdateRunning {
+                        progressBlock(fraction: vm.appUpdateFraction, phase: vm.appUpdatePhase,
+                                      bytes: vm.appUpdateBytes, total: vm.appUpdateTotal)
+                    } else if let installed = vm.appUpdateInstalledURL {
+                        DMHairline()
+                        HStack(spacing: DMSpacing.md - 2) {
+                            Label("Installed \(installed.lastPathComponent) — relaunch to finish.", systemImage: "checkmark.seal.fill")
+                                .font(DMFont.rowLabel)
+                                .foregroundStyle(DMColor.success)
+                            Spacer(minLength: DMSpacing.sm)
+                            Button {
+                                vm.relaunchAfterUpdate()
+                            } label: {
+                                Label("Relaunch DirectMetal", systemImage: "arrow.clockwise.circle.fill")
+                            }
+                            .buttonStyle(DMSecondaryButtonStyle())
                         }
-                        .buttonStyle(.borderedProminent)
-                    }
-                } else if let app, app.updateAvailable {
-                    HStack(spacing: 10) {
-                        Button {
-                            vm.installAppUpdate()
-                        } label: {
-                            Label("Download & Install Update" + (app.assetSize.map { " (\(mb($0)))" } ?? ""),
-                                  systemImage: "arrow.down.circle.fill")
+                    } else if let app, app.updateAvailable {
+                        DMHairline()
+                        HStack(spacing: DMSpacing.md - 2) {
+                            Button {
+                                vm.installAppUpdate()
+                            } label: {
+                                Label("Download & Install Update" + (app.assetSize.map { " (\(mb($0)))" } ?? ""),
+                                      systemImage: "arrow.down.circle.fill")
+                                    .monospacedDigit()
+                            }
+                            .buttonStyle(DMSecondaryButtonStyle())
+                            .disabled(app.dmgURL == nil || vm.isRunning || vm.runtimeUpdateRunning)
+                            Button("Release Notes") { vm.openReleasePage() }
+                                .buttonStyle(.link)
+                                .foregroundStyle(DMColor.accent)
+                            Spacer(minLength: 0)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(app.dmgURL == nil || vm.isRunning || vm.runtimeUpdateRunning)
-                        Button("Release Notes") { vm.openReleasePage() }
-                            .buttonStyle(.link)
-                        Spacer(minLength: 0)
+                        if app.dmgURL == nil {
+                            Text("This release has no \(edition.assetName) download yet.")
+                                .font(DMFont.rowCaption).foregroundStyle(DMColor.warning)
+                        } else if app.sha256URL == nil {
+                            Text("This release publishes no .sha256 checksum, so in-app install is refused for safety.")
+                                .font(DMFont.rowCaption).foregroundStyle(DMColor.warning)
+                        }
                     }
-                    if app.dmgURL == nil {
-                        Text("This release has no \(edition.assetName) download yet.").font(.caption).foregroundStyle(.orange)
-                    } else if app.sha256URL == nil {
-                        Text("This release publishes no .sha256 checksum, so in-app install is refused for safety.")
-                            .font(.caption).foregroundStyle(.orange)
+                    if let err = vm.appUpdateError {
+                        Label(err, systemImage: "xmark.octagon.fill")
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.danger)
+                            .lineLimit(4)
+                            .textSelection(.enabled)
                     }
-                }
-                if let err = vm.appUpdateError {
-                    Label(err, systemImage: "xmark.octagon.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(4)
-                        .textSelection(.enabled)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
-        } label: {
-            Label("\(edition.displayName) App", systemImage: "app.badge")
         }
     }
 
     private var runtimeCard: some View {
         let rt = vm.dualStatus?.runtime
-        return GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                versionRow(current: rt?.currentVersion ?? RuntimeManager.arm64ecVersion, latest: rt?.latestVersion,
-                           available: rt?.updateAvailable ?? false)
-                if let rt {
-                    if let err = rt.error, !rt.disabled {
-                        Label(err, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
-                    } else if !rt.installed {
-                        Text("No runtime installed yet — use “Install DirectMetal Runtime”, or install the latest release below.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    } else if !rt.updateAvailable && !rt.disabled {
-                        Label("MetalSharp-Wine runtime is up to date.", systemImage: "checkmark.circle.fill")
-                            .font(.callout).foregroundStyle(.green)
-                    }
-                }
-                if vm.runtimeUpdateRunning {
-                    progressBlock(fraction: vm.runtimeUpdateFraction, phase: vm.runtimeUpdatePhase, bytes: 0, total: -1)
-                } else if let rt, rt.updateAvailable || (!rt.installed && rt.zipURL != nil) {
-                    HStack(spacing: 10) {
-                        Button {
-                            vm.updateRuntimeToLatest()
-                        } label: {
-                            Label("Update Runtime" + (rt.assetSize.map { " (\(mb($0)))" } ?? ""), systemImage: "shippingbox.and.arrow.backward.fill")
+        return DMSection("MetalSharp-Wine Runtime", systemImage: "shippingbox", caption: "ARM64EC + FEX") {
+            DMCard {
+                VStack(alignment: .leading, spacing: DMSpacing.md - 2) {
+                    versionRow(current: rt?.currentVersion ?? RuntimeManager.arm64ecVersion, latest: rt?.latestVersion,
+                               available: rt?.updateAvailable ?? false)
+                    if let rt {
+                        if let err = rt.error, !rt.disabled {
+                            Label(err, systemImage: "exclamationmark.triangle.fill")
+                                .font(DMFont.rowCaption).foregroundStyle(DMColor.warning)
+                        } else if !rt.installed {
+                            Text("No runtime installed yet — use “Install DirectMetal Runtime”, or install the latest release below.")
+                                .font(DMFont.rowLabel).foregroundStyle(DMColor.inkMuted)
+                        } else if !rt.updateAvailable && !rt.disabled {
+                            Label("MetalSharp-Wine runtime is up to date.", systemImage: "checkmark.circle.fill")
+                                .font(DMFont.rowLabel).foregroundStyle(DMColor.success)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(rt.zipURL == nil || vm.isRunning || vm.appUpdateRunning)
-                        if let page = rt.releaseURL, let url = URL(string: page), url.scheme == "https" {
-                            Button("Release Notes") { NSWorkspace.shared.open(url) }.buttonStyle(.link)
-                        }
-                        Spacer(minLength: 0)
                     }
-                }
-                if let done = vm.runtimeUpdateDone {
-                    Label(done, systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(.green).textSelection(.enabled)
-                }
-                if let err = vm.runtimeUpdateError {
-                    Label(err, systemImage: "xmark.octagon.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(4)
-                        .textSelection(.enabled)
+                    if vm.runtimeUpdateRunning {
+                        progressBlock(fraction: vm.runtimeUpdateFraction, phase: vm.runtimeUpdatePhase, bytes: 0, total: -1)
+                    } else if let rt, rt.updateAvailable || (!rt.installed && rt.zipURL != nil) {
+                        DMHairline()
+                        HStack(spacing: DMSpacing.md - 2) {
+                            Button {
+                                vm.updateRuntimeToLatest()
+                            } label: {
+                                Label("Update Runtime" + (rt.assetSize.map { " (\(mb($0)))" } ?? ""), systemImage: "shippingbox.and.arrow.backward.fill")
+                                    .monospacedDigit()
+                            }
+                            .buttonStyle(DMSecondaryButtonStyle())
+                            .disabled(rt.zipURL == nil || vm.isRunning || vm.appUpdateRunning)
+                            if let page = rt.releaseURL, let url = URL(string: page), url.scheme == "https" {
+                                Button("Release Notes") { NSWorkspace.shared.open(url) }
+                                    .buttonStyle(.link)
+                                    .foregroundStyle(DMColor.accent)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    if let done = vm.runtimeUpdateDone {
+                        Label(done, systemImage: "checkmark.seal.fill")
+                            .font(DMFont.rowCaption).foregroundStyle(DMColor.success).textSelection(.enabled)
+                    }
+                    if let err = vm.runtimeUpdateError {
+                        Label(err, systemImage: "xmark.octagon.fill")
+                            .font(DMFont.rowCaption)
+                            .foregroundStyle(DMColor.danger)
+                            .lineLimit(4)
+                            .textSelection(.enabled)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
-        } label: {
-            Label("MetalSharp-Wine Runtime (ARM64EC + FEX)", systemImage: "shippingbox")
         }
     }
 }
@@ -523,38 +544,60 @@ struct CacheImportSheet: View {
     private var trimmed: String { vm.importSource.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Import Shader Cache", systemImage: "square.and.arrow.down")
-                .font(.title2.bold())
-            Text("Paste an https:// URL to a cloud index.json or .dmcache.tar.gz archive, or choose a local file. Archives and every individual shader file are SHA-256 verified before installation.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                TextField("https://example.com/index.json  or  /path/to/cache.dmcache.tar.gz",
-                          text: $vm.importSource)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(submit)
-                Button("Choose File…") { vm.chooseImportFile() }
+        VStack(alignment: .leading, spacing: 0) {
+            DMSheetHeader(
+                "Import Shader Cache",
+                subtitle: "SHA-256 verified cloud index or local .dmcache.tar.gz archive",
+                systemImage: "square.and.arrow.down"
+            )
+
+            VStack(alignment: .leading, spacing: DMSpacing.md) {
+                Text("Paste an https:// URL to a cloud index.json or .dmcache.tar.gz archive, or choose a local file. Archives and every individual shader file are SHA-256 verified before installation.")
+                    .font(DMFont.rowLabel)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                DMFormCard {
+                    DMFieldRow(title: "Source", caption: "https:// URL or local path") {
+                        HStack(spacing: DMSpacing.sm) {
+                            TextField("https://example.com/index.json  or  /path/to/cache.dmcache.tar.gz",
+                                      text: $vm.importSource)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit(submit)
+                            Button("Choose File…") { vm.chooseImportFile() }
+                                .buttonStyle(DMSecondaryButtonStyle())
+                        }
+                    }
+                    DMSettingRow(
+                        title: "Allow archives from a different macOS build",
+                        caption: "Skip the macOS build match check for imported shaders",
+                        showsDivider: false
+                    ) {
+                        Toggle("Allow archives from a different macOS build", isOn: $vm.importAllowCrossBuild)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
+                }
+
+                if trimmed.lowercased().hasPrefix("http://") {
+                    Label("Only https:// URLs are allowed.", systemImage: "exclamationmark.triangle.fill")
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.warning)
+                }
             }
-            Toggle("Allow archives from a different macOS build", isOn: $vm.importAllowCrossBuild)
-                .toggleStyle(.checkbox)
-                .font(.callout)
-            if trimmed.lowercased().hasPrefix("http://") {
-                Label("Only https:// URLs are allowed.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-            HStack {
-                Spacer()
+            .padding(.horizontal, DMSpacing.xl - 4)
+            .padding(.vertical, DMSpacing.lg + 2)
+
+            DMSheetFooter {
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(DMSecondaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 Button("Import", action: submit)
+                    .buttonStyle(DMPrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmed.isEmpty || trimmed.lowercased().hasPrefix("http://"))
             }
         }
-        .padding(22)
         .frame(width: 560)
     }
 
