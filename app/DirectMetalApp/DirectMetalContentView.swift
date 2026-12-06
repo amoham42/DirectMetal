@@ -2,137 +2,98 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Root launcher window: consumer sidebar + Library / Stores / Game Page detail, calm toolbar (Library | Stores,
-// Quick Launch, one Tools menu), status bar, drop target and sheets.
-// View model: DirectMetalGUI.swift · Design system: DirectMetalTheme.swift
-
-// MARK: - Root view
+// Root DirectMetal window modeled directly after Apple's macOS Tahoe Games.app:
+// - Full-bleed pastel canvas (NO left sidebar split view, NO bottom status bar)
+// - Floating centered Liquid Glass pill tab bar (Home · Library · Stores)
+// - Contextual top-left circular Back glass button on Game Detail pages
+// - Expandable top-right Search glass pill + Tools menu circle
+// - Floating bottom-center Glass Toast / Now Playing / Controller HUD
 
 struct DirectMetalContentView: View {
     @StateObject private var vm = DirectMetalViewModel()
     @StateObject private var peripherals = PeripheralMonitor()
+    @State private var selectedTab: AppleGamesTab = .home
     @State private var isDropTargeted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Identity of the visible detail screen; changes drive the fluid screen transition.
-    private var detailScreenKey: String {
-        if vm.showStorefrontsView { return "stores" }
-        if vm.showGalleryView { return "library" }
-        if let id = vm.selectedEntry?.id { return "game:\(id)" }
-        return "stores"
+    private var isShowingGameDetail: Bool {
+        !vm.showStorefrontsView && !vm.showGalleryView && vm.selectedEntry != nil
     }
 
-    private var screenTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.985)), removal: .opacity)
+    private var activeScreenKey: String {
+        if vm.showStorefrontsView { return "stores" }
+        if isShowingGameDetail, let id = vm.selectedID { return "game-\(id)" }
+        return "tab-\(selectedTab.rawValue)"
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            NavigationSplitView {
-                LibrarySidebar(vm: vm)
-                    .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 400)
-            } detail: {
-                ZStack {
-                    detailScreen
-                        .id(detailScreenKey)
-                        .transition(screenTransition)
-                }
-                .animation(reduceMotion ? .easeOut(duration: 0.12) : DMMotion.smooth, value: detailScreenKey)
-                .overlay(alignment: .bottom) { DMToastHost(vm: vm) }
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    Picker("Section", selection: sectionBinding) {
-                        Text("Library").tag(LauncherSection.library)
-                        Text("Stores").tag(LauncherSection.stores)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .help("Switch between your Library (⌘1) and Stores (⌘3)")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        vm.openCommandPalette()
-                    } label: {
-                        Label("Quick Launch", systemImage: "magnifyingglass")
-                    }
-                    .help("Quick Launch: find and play any game (⌘K)")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    toolsMenu
-                }
-                if vm.updateChecking || vm.dualStatus?.anyUpdateAvailable == true {
-                    ToolbarItem(placement: .primaryAction) {
-                        UpdateToolbarButton(vm: vm)
-                    }
-                }
-            }
-            Divider()
-            LauncherStatusBar(vm: vm)
+        ZStack {
+            // Dreamy pastel ambient canvas (adapts gracefully to Light & Dark macOS appearances)
+            DMPastelCanvasBackdrop()
+
+            // Main full-bleed page router
+            pageContent
+                .id(activeScreenKey)
+                .transition(DMMotion.screenTransition(reduceMotion: reduceMotion))
+                .animation(reduceMotion ? nil : DMMotion.smooth, value: activeScreenKey)
         }
-        .frame(minWidth: 920, minHeight: 600)
-        .focusedSceneObject(vm)
+        // Floating top Apple Games Liquid Glass chrome
+        .overlay(alignment: .top) {
+            AppleGamesTopChrome(
+                vm: vm,
+                selectedTab: $selectedTab,
+                isShowingGameDetail: isShowingGameDetail,
+                onBack: popBackFromGame
+            )
+        }
+        // Floating bottom-center Glass Toast / Now Playing / Controller HUD
+        .overlay(alignment: .bottom) {
+            AppleGamesBottomHUD(vm: vm, peripherals: peripherals)
+        }
+        // Drag-and-drop overlay
         .overlay {
             if isDropTargeted {
                 LauncherDropOverlay()
                     .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: isDropTargeted)
+        .frame(minWidth: 960, minHeight: 620)
+        .focusedSceneObject(vm)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             vm.handleDrop(providers)
         }
-        .sheet(isPresented: $vm.showImportSheet) {
-            CacheImportSheet(vm: vm)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            vm.quietSyncLibrary()
         }
-        .sheet(isPresented: $vm.showUpdatesSheet) {
-            UpdatesSheet(vm: vm)
+        .onChange(of: vm.showStorefrontsView) {
+            if vm.showStorefrontsView {
+                selectedTab = .stores
+            } else if selectedTab == .stores {
+                selectedTab = .library
+            }
         }
-        .sheet(isPresented: $vm.showControllerSheet) {
-            ControllerMappingSheet(entry: vm.selectedEntry)
-        }
-        .sheet(isPresented: $vm.showSystemHealthSheet) {
-            SystemHealthSheet(vm: vm)
-        }
-        .sheet(isPresented: $vm.showPrefixManagerSheet) {
-            PrefixManagerSheet(vm: vm)
-        }
-        .sheet(isPresented: $vm.showCommandPalette) {
-            CommandPaletteSheet(vm: vm)
-        }
-        .sheet(isPresented: $vm.showLaunchHistorySheet) {
-            LaunchHistorySheet(vm: vm)
-        }
-        .sheet(isPresented: $vm.showProfileBrowserSheet) {
-            ProfileBrowserSheet(vm: vm)
-        }
+        .sheet(isPresented: $vm.showImportSheet) { CacheImportSheet(vm: vm) }
+        .sheet(isPresented: $vm.showUpdatesSheet) { UpdatesSheet(vm: vm) }
+        .sheet(isPresented: $vm.showControllerSheet) { ControllerMappingSheet(entry: vm.selectedEntry) }
+        .sheet(isPresented: $vm.showSystemHealthSheet) { SystemHealthSheet(vm: vm) }
+        .sheet(isPresented: $vm.showPrefixManagerSheet) { PrefixManagerSheet(vm: vm) }
+        .sheet(isPresented: $vm.showCommandPalette) { CommandPaletteSheet(vm: vm) }
+        .sheet(isPresented: $vm.showLaunchHistorySheet) { LaunchHistorySheet(vm: vm) }
+        .sheet(isPresented: $vm.showProfileBrowserSheet) { ProfileBrowserSheet(vm: vm) }
         .sheet(isPresented: $vm.showLaunchPlanSheet) {
-            if let entry = vm.selectedEntry {
-                LaunchPlanSheet(entry: entry, vm: vm)
-            }
+            if let entry = vm.selectedEntry { LaunchPlanSheet(entry: entry, vm: vm) }
         }
-        .sheet(isPresented: $vm.showHUDCustomizerSheet) {
-            MetalHUDCustomizerSheet(vm: vm)
-        }
-        .sheet(isPresented: $vm.showLogTriageSheet) {
-            LaunchLogTriageSheet()
-        }
+        .sheet(isPresented: $vm.showHUDCustomizerSheet) { MetalHUDCustomizerSheet(vm: vm) }
+        .sheet(isPresented: $vm.showLogTriageSheet) { LaunchLogTriageSheet() }
         .sheet(isPresented: $vm.showCustomProfileEditorSheet) {
-            if let entry = vm.selectedEntry {
-                CustomProfileEditorSheet(entry: entry, vm: vm)
-            }
+            if let entry = vm.selectedEntry { CustomProfileEditorSheet(entry: entry, vm: vm) }
         }
-        .sheet(isPresented: $vm.showLibraryReportSheet) {
-            LibraryReportSheet(vm: vm)
-        }
+        .sheet(isPresented: $vm.showLibraryReportSheet) { LibraryReportSheet(vm: vm) }
         .sheet(isPresented: $vm.showCollectionsSheet, onDismiss: { vm.reloadCollections() }) {
             CollectionsManagerSheet(vm: vm)
         }
-        .sheet(isPresented: $vm.showSaveBackupsSheet) {
-            SaveBackupBrowserSheet(vm: vm)
-        }
+        .sheet(isPresented: $vm.showSaveBackupsSheet) { SaveBackupBrowserSheet(vm: vm) }
         .confirmationDialog(
             "Remove \(vm.selectedEntry?.title ?? "game") from the library?",
             isPresented: $vm.showRemoveConfirm,
@@ -145,89 +106,78 @@ struct DirectMetalContentView: View {
         }
     }
 
-    // MARK: Detail screens
-
     @ViewBuilder
-    private var detailScreen: some View {
-        if vm.showStorefrontsView {
-            StorefrontHubView(vm: vm)
-        } else if vm.showGalleryView {
-            GamePosterGridView(vm: vm) { picked in
-                vm.selectedID = picked.id
-                vm.showGalleryView = false
+    private var pageContent: some View {
+        if vm.showStorefrontsView || selectedTab == .stores {
+            StorefrontHubView(vm: vm) { storeKind in
                 vm.showStorefrontsView = false
+                vm.showGalleryView = true
+                vm.activeStoreFilter = storeKind
+                selectedTab = .library
             }
-        } else if let entry = vm.selectedEntry {
-            GameDetailView(vm: vm, peripherals: peripherals, entry: entry)
-        } else {
-            StorefrontHubView(vm: vm)
-        }
-    }
-
-    // MARK: Toolbar
-
-    private enum LauncherSection: Hashable { case library, stores }
-
-    private var sectionBinding: Binding<LauncherSection> {
-        Binding(
-            get: { vm.showStorefrontsView ? .stores : .library },
-            set: { section in
-                switch section {
-                case .stores:
-                    vm.openStorefrontsHub()
-                case .library:
-                    vm.showStorefrontsView = false
-                    vm.showGalleryView = true
+        } else if isShowingGameDetail, let entry = vm.selectedEntry {
+            GameDetailView(vm: vm, peripherals: peripherals, entry: entry, onBack: popBackFromGame)
+        } else if selectedTab == .home {
+            HomeDashboardView(
+                vm: vm,
+                onOpenGame: openGamePage,
+                onOpenLibrary: {
+                    withAnimation(reduceMotion ? nil : DMMotion.snappy) {
+                        vm.showStorefrontsView = false
+                        vm.showGalleryView = true
+                        selectedTab = .library
+                    }
+                },
+                onOpenStores: {
+                    withAnimation(reduceMotion ? nil : DMMotion.snappy) {
+                        selectedTab = .stores
+                        vm.openStorefrontsHub()
+                    }
                 }
-            }
-        )
+            )
+        } else {
+            GamePosterGridView(vm: vm, onSelect: openGamePage)
+        }
     }
 
-    /// One tidy menu for every power-user tool, instead of a wall of toolbar icons.
-    private var toolsMenu: some View {
-        Menu {
-            Button { vm.openControllers() } label: { Label("Controllers…", systemImage: "gamecontroller") }
-            Button { vm.openSystemHealth() } label: { Label("System Health…", systemImage: "stethoscope") }
-            Button { vm.openPrefixManager() } label: { Label("Manage Prefixes…", systemImage: "externaldrive") }
-            Button { vm.openProfileBrowser() } label: {
-                Label("Game Profiles (\(GameProfileRegistry.shared.profiles.count))…", systemImage: "person.2")
-            }
-            Button { vm.openCollectionsManager() } label: { Label("Collections…", systemImage: "folder") }
-            Divider()
-            Button { vm.openUpdates() } label: { Label("Check for Updates…", systemImage: "arrow.down.circle") }
-            Divider()
-            Button { vm.openAddPanel() } label: { Label("Add Local .exe…", systemImage: "plus") }
-        } label: {
-            Label("Tools", systemImage: "wrench.and.screwdriver")
+    private func openGamePage(_ entry: GameLibraryEntry) {
+        withAnimation(reduceMotion ? nil : DMMotion.smooth) {
+            vm.selectedID = entry.id
+            vm.showStorefrontsView = false
+            vm.showGalleryView = false
         }
-        .help("Controllers, system health, prefixes, profiles and more")
+    }
+
+    private func popBackFromGame() {
+        withAnimation(reduceMotion ? nil : DMMotion.smooth) {
+            vm.showStorefrontsView = false
+            vm.showGalleryView = true
+        }
     }
 }
 
 // MARK: - Drop target overlay
 
-/// Calm drop target: dimmed window, hairline dashed frame and one centred instruction card.
 struct LauncherDropOverlay: View {
     var body: some View {
         ZStack {
-            DMColor.canvas.opacity(0.72)
-            RoundedRectangle(cornerRadius: DMRadius.xl, style: .continuous)
-                .strokeBorder(DMColor.accent.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
-                .padding(DMSpacing.md)
-            VStack(spacing: DMSpacing.sm) {
-                Image(systemName: "arrow.down.doc")
-                    .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(DMColor.accent)
+            DMColor.canvas.opacity(0.76)
+            RoundedRectangle(cornerRadius: DMRadius.page, style: .continuous)
+                .strokeBorder(DMPastel.periwinkle.ink.opacity(0.75), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                .padding(DMSpacing.lg)
+            VStack(spacing: DMSpacing.md) {
+                TrazoStickerBadge(sticker: .gameCoin, pastel: .periwinkle, size: 58)
                 Text("Drop to add to your library")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(DMColor.ink)
                 Text("Windows .exe files or game folders")
                     .font(DMFont.rowCaption)
                     .foregroundStyle(DMColor.inkMuted)
             }
-            .padding(.horizontal, DMSpacing.xxl)
+            .padding(.horizontal, DMSpacing.xxl + 8)
             .padding(.vertical, DMSpacing.xl)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous).strokeBorder(DMColor.hairline))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DMRadius.container, style: .continuous))
+            .overlay(DMSpecularRim(cornerRadius: DMRadius.container))
         }
         .allowsHitTesting(false)
     }

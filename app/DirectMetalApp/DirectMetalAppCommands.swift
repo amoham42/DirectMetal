@@ -18,8 +18,9 @@ struct DirectMetalDesktopApp: App {
         WindowGroup("DirectMetal") {
             DirectMetalContentView()
         }
-        .defaultSize(width: 1120, height: 760)
-        .windowToolbarStyle(.unified(showsTitle: true))
+        .defaultSize(width: 1200, height: 720)
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .commands { DirectMetalCommands() }
     }
 }

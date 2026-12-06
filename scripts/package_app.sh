@@ -169,6 +169,10 @@ cp "${REPO_ROOT}/sandbox/profiles/directmetal_game.sb.tmpl" "${CONTENTS}/Resourc
 if [[ -f "${REPO_ROOT}/runtime/profiles/game_profiles.json" ]]; then
   cp "${REPO_ROOT}/runtime/profiles/game_profiles.json" "${CONTENTS}/Resources/game_profiles.json"
 fi
+if [[ -d "${APP_SRC}/Resources/Trazo" ]]; then
+  mkdir -p "${CONTENTS}/Resources/Trazo"
+  cp "${APP_SRC}/Resources/Trazo/"*.png "${CONTENTS}/Resources/Trazo/"
+fi
 
 echo "[DirectMetal] Building & bundling universal Vulkan compat layer (VK_LAYER_DIRECTMETAL_mvk_compat)..."
 mkdir -p "${CONTENTS}/Resources/vulkan-layers" "${REPO_ROOT}/build/dm_vk_compat"

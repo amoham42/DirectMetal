@@ -25,7 +25,7 @@
   </picture>
 </p>
 <p align="center">
-  <sub><b>DirectMetal v1.3.0</b> — Consumer-first macOS 15 SwiftUI launcher (Dark &amp; Light Mode) with 1-click <b>Steam, Epic Games, GOG Galaxy, Battle.net &amp; Ubisoft Connect</b> integration, visual cover-art shelf, one-tap Quality Presets, and full power-user diagnostics tucked cleanly under <i>Advanced &amp; Troubleshooting</i></sub>
+  <sub><b>DirectMetal v1.3.0</b> — Apple Games-inspired macOS SwiftUI launcher built on Meta <b>Astryx</b> design tokens with a soft <b>Pastel</b> Light &amp; Dark palette, floating Liquid Glass tab bar (<i>Home · Library · Stores</i>), bundled <a href="https://trazo.akoder.xyz/library">Trazo</a> hand-drawn crayon UI stickers (keeping real Steam/Windows game icons), and 1-click <b>Steam, Epic Games, GOG, Battle.net &amp; Ubisoft Connect</b> integration</sub>
 </p>
 
 <p align="center">
@@ -84,7 +84,7 @@ DM="/Applications/DirectMetal-Lite.app/Contents/MacOS/DirectMetal"
 git clone https://github.com/amoham42/DirectMetal.git
 cd DirectMetal
 make app-lite        # Builds dist/DirectMetal-Lite.app (~7.0 MB)
-make ci              # Runs lint, 62 Swift tests, 30 Python guardrails, 7 diff tests & 11 C/Obj-C++ CTest suites
+make ci              # Runs lint, 63 Swift tests, 30 Python guardrails, 7 diff tests & 11 C/Obj-C++ CTest suites
 ```
 
 ---

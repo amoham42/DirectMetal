@@ -1,194 +1,171 @@
-import AppKit
 import SwiftUI
 
-// Feedback surfaces: floating glass toast, library-sync skeleton grid, failed-launch Recovery Card and the hero's
-// live "Now Playing" pill. Built from macOS 15 materials + specular rims (no macOS 26-only APIs).
-// State: DirectMetalStorefrontSync.swift · Tokens & motion: DirectMetalTheme.swift
+// Transient feedback and recovery surfaces with Trazo hand-drawn stickers and pastel glass craft:
+// - DMToastBanner: floating frosted glass pill at bottom-center
+// - LibrarySyncSkeletonView: pastel shimmer skeleton shown during initial library scan
+// - LaunchRecoveryCard: calm recovery card surfaced on the Game Page after a failed launch
 
-// MARK: - Glass toast
+// MARK: - Floating Glass Toast
 
-/// Translucent floating pill anchored bottom-centre above the status bar. Click to dismiss.
 struct DMToastBanner: View {
     let toast: DMToast
     let onDismiss: () -> Void
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var sticker: TrazoSticker {
+        let lower = toast.message.lowercased()
+        if lower.contains("favorite") || lower.contains("pinned") { return .heartBurst }
+        if lower.contains("new game") || lower.contains("synced") || lower.contains("connected") { return .partyPopper }
+        if lower.contains("shortcut") { return .sparkleFour }
+        return toast.tone.trazoSticker
+    }
 
     var body: some View {
         let shape = Capsule(style: .continuous)
         Button(action: onDismiss) {
-            HStack(spacing: DMSpacing.sm) {
-                Image(systemName: toast.systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(toast.tone == .neutral ? DMColor.ink : toast.tone.foreground)
-                    .symbolRenderingMode(.hierarchical)
-                    .symbolEffect(.bounce, value: toast.id)
+            HStack(spacing: DMSpacing.sm + 1) {
+                TrazoStickerView(sticker: sticker, size: 20)
                 Text(toast.message)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(DMColor.ink)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
             .padding(.horizontal, DMSpacing.lg)
-            .padding(.vertical, DMSpacing.sm + 1)
+            .padding(.vertical, 9)
+            .frame(maxWidth: 460)
             .background(.regularMaterial, in: shape)
-            .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
-            .dmSpecularRim(shape)
-            .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
-            .scaleEffect(hovering ? 1.015 : 1)
-            .animation(DMMotion.snappy, value: hovering)
+            .background(toast.tone.fill.opacity(0.45), in: shape)
+            .overlay(DMSpecularCapsuleRim(emphasized: hovering))
+            .shadow(color: .black.opacity(0.16), radius: 18, y: 6)
+            .scaleEffect(hovering && !reduceMotion ? 1.02 : 1)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .frame(maxWidth: 520)
         .help("Click to dismiss")
-        .accessibilityElement(children: .combine)
         .accessibilityLabel(toast.message)
-        .accessibilityHint("Dismisses this notification")
         .accessibilityAddTraits(.isStaticText)
     }
 }
 
-/// Hosts the current toast with a spring entrance / exit (opacity-only under Reduce Motion).
-struct DMToastHost: View {
-    @ObservedObject var vm: DirectMetalViewModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+// MARK: - Shimmer Sync Skeleton
 
-    var body: some View {
-        ZStack {
-            if let toast = vm.toast {
-                DMToastBanner(toast: toast) { vm.dismissToast(id: toast.id) }
-                    .id(toast.id)
-                    .transition(reduceMotion
-                                ? .opacity
-                                : .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity)
-                                                .combined(with: .scale(scale: 0.94)),
-                                              removal: .opacity.combined(with: .scale(scale: 0.97))))
-            }
-        }
-        .padding(.bottom, DMSpacing.lg)
-        .padding(.horizontal, DMSpacing.xl)
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : DMMotion.smooth, value: vm.toast?.id)
-    }
-}
-
-// MARK: - Library sync skeleton
-
-/// First-launch placeholder while the library scan runs: six shimmering frosted poster cards and a pill.
 struct LibrarySyncSkeletonView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let columns: [GridItem] = [
-        GridItem(.adaptive(minimum: 220, maximum: 290), spacing: DMSpacing.lg),
+    private static let gridColumns: [GridItem] = [
+        GridItem(.adaptive(minimum: 255, maximum: 320), spacing: 20),
     ]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DMSpacing.lg) {
+            VStack(alignment: .leading, spacing: DMSpacing.xl) {
                 HStack(alignment: .center, spacing: DMSpacing.md) {
-                    Text("All Games")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(DMColor.ink)
+                    HStack(spacing: 10) {
+                        TrazoStickerView(sticker: .loopArrowOrange, size: 28)
+                        Text("Your Games")
+                            .font(DMFont.pageTitle)
+                            .foregroundStyle(DMColor.ink)
+                    }
                     Spacer(minLength: DMSpacing.sm)
-                    syncPill
+                    HStack(spacing: DMSpacing.sm) {
+                        Image(systemName: "arrow.trianglehead.2.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DMColor.accent)
+                            .symbolEffect(.rotate, isActive: !reduceMotion)
+                        Text("Syncing your library…")
+                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(DMColor.inkMuted)
+                    }
+                    .padding(.horizontal, DMSpacing.md)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+                    .overlay(DMSpecularCapsuleRim())
                 }
-                LazyVGrid(columns: Self.columns, spacing: DMSpacing.lg + 2) {
-                    ForEach(0..<6, id: \.self) { index in
-                        SkeletonPosterCard()
-                            .opacity(1 - Double(index) * 0.08)
+
+                LazyVGrid(columns: Self.gridColumns, spacing: 20) {
+                    ForEach(0..<6, id: \.self) { idx in
+                        SkeletonWideCard(pastel: DMPastel.allCases[idx % DMPastel.allCases.count])
                     }
                 }
-                .dmShimmer()
             }
-            .padding(DMSpacing.xl)
+            .padding(.horizontal, DMSpacing.gutter)
+            .padding(.vertical, DMSpacing.lg)
         }
-        .scrollDisabled(true)
-        .navigationTitle("All Games")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Syncing your library")
-    }
-
-    private var syncPill: some View {
-        let shape = Capsule(style: .continuous)
-        return HStack(spacing: 6) {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(DMColor.accent)
-                .symbolEffect(.rotate, options: .repeating, isActive: !reduceMotion)
-            Text("Syncing your library…")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(DMColor.inkMuted)
-        }
-        .padding(.horizontal, DMSpacing.md)
-        .padding(.vertical, 5)
-        .background(.regularMaterial, in: shape)
-        .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
-        .dmSpecularRim(shape)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-private struct SkeletonPosterCard: View {
+private struct SkeletonWideCard: View {
+    let pastel: DMPastel
+
     var body: some View {
-        let outer = DMRadius.lg - 2
-        let shape = RoundedRectangle(cornerRadius: outer, style: .continuous)
-        let bar = RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            Rectangle()
-                .fill(DMColor.surfaceRaised)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            VStack(alignment: .leading, spacing: 7) {
-                bar.fill(DMColor.surfaceRaised).frame(width: 128, height: 10)
-                bar.fill(DMColor.surface).frame(width: 84, height: 8)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.container, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            pastel.fill.opacity(0.45)
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: DMRadius.inner, style: .continuous)
+                    .fill(DMColor.surfaceRaised)
+                    .frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 6) {
+                    Capsule().fill(DMColor.surfaceRaised).frame(width: 118, height: 11)
+                    Capsule().fill(DMColor.surfaceRaised.opacity(0.7)).frame(width: 76, height: 9)
+                }
+                Spacer()
             }
-            .padding(.horizontal, DMSpacing.md)
-            .padding(.vertical, DMSpacing.md)
+            .padding(14)
         }
-        .background(DMColor.surface)
+        .aspectRatio(16.0 / 9.0, contentMode: .fill)
+        .frame(minHeight: 164)
         .clipShape(shape)
+        .dmShimmer()
         .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
     }
 }
 
-// MARK: - Recovery card
+// MARK: - Friendly Crash Recovery Card
 
-/// Calm, dismissible card shown on the Game Page when the most recent launch failed.
 struct LaunchRecoveryCard: View {
     @ObservedObject var vm: DirectMetalViewModel
     let entry: GameLibraryEntry
     let diagnostics: LaunchDiagnostics
 
-    private var detail: String {
-        if let failure = diagnostics.failure, !failure.isEmpty {
-            return "DirectMetal couldn’t start the game. Crash Triage explains what went wrong."
+    private var summary: String {
+        if let code = diagnostics.exitCode, code != 0 {
+            return "Exited with code \(code). Try Safe Mode or open Crash Triage to see what happened."
         }
-        let code = diagnostics.exitCode.map { " (exit code \($0))" } ?? ""
-        return "The game stopped after \(Int(diagnostics.elapsedSeconds.rounded())) s\(code). "
-            + "Crash Triage can pinpoint the cause, or retry with safer settings."
+        return "DirectMetal couldn't start the game. Crash Triage explains what went wrong."
     }
 
     var body: some View {
-        let radius = DMRadius.lg
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        HStack(alignment: .top, spacing: DMSpacing.md) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(DMColor.warning)
-                .symbolRenderingMode(.hierarchical)
-                .frame(width: 32, height: 32)
-                .background(DMTone.warning.fill,
-                            in: RoundedRectangle(cornerRadius: DMRadius.concentric(outer: radius, inset: DMSpacing.lg - 2),
-                                                 style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: DMRadius.container, style: .continuous)
+        HStack(alignment: .top, spacing: DMSpacing.md + 2) {
+            TrazoStickerBadge(sticker: .exclamationMark, pastel: .butter, size: 42)
             VStack(alignment: .leading, spacing: DMSpacing.sm) {
-                VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
                     Text("\(entry.title) closed unexpectedly")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .bold, design: .rounded))
                         .foregroundStyle(DMColor.ink)
-                        .lineLimit(2)
-                    Text(detail)
-                        .font(DMFont.rowCaption)
-                        .foregroundStyle(DMColor.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: DMSpacing.sm)
+                    Button {
+                        vm.dismissRecovery(for: entry.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .help("Dismiss")
                 }
+                Text(summary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: DMSpacing.sm) {
                     Button {
                         vm.retryInSafeMode(entry)
@@ -197,57 +174,20 @@ struct LaunchRecoveryCard: View {
                     }
                     .buttonStyle(DMPrimaryButtonStyle())
                     .disabled(vm.isRunning || vm.runtimePaths == nil)
-                    .help("Switch to the Balanced preset and launch again")
+
                     Button {
                         vm.openLogTriage()
                     } label: {
                         Label("View Crash Triage", systemImage: "stethoscope")
                     }
                     .buttonStyle(DMSecondaryButtonStyle())
-                    .help("Open the launch log crash triage (⇧⌘L)")
                 }
                 .padding(.top, 2)
             }
-            Spacer(minLength: 0)
-            Button {
-                vm.dismissRecovery(for: entry.id)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(DMColor.inkFaint)
-            .help("Dismiss")
-            .accessibilityLabel("Dismiss crash notice")
         }
-        .padding(DMSpacing.lg - 2)
+        .padding(DMSpacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DMTone.warning.fill.opacity(0.6), in: shape)
-        .overlay(shape.strokeBorder(DMTone.warning.stroke, lineWidth: 1))
-        .dmSpecularRim(shape)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-// MARK: - Now Playing pill
-
-/// Live hero pill while a game is launching or running.
-struct NowPlayingPill: View {
-    var body: some View {
-        let shape = Capsule(style: .continuous)
-        HStack(spacing: 6) {
-            DMLiveDot(size: 7)
-            Text("Now Playing")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(DMColor.success)
-        }
-        .padding(.horizontal, DMSpacing.sm + 1)
-        .padding(.vertical, 3)
-        .background(DMTone.success.fill, in: shape)
-        .overlay(shape.strokeBorder(DMTone.success.stroke, lineWidth: 1))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Now playing")
+        .background(DMPastel.butter.fill, in: shape)
+        .overlay(shape.strokeBorder(DMPastel.butter.border, lineWidth: 1))
     }
 }

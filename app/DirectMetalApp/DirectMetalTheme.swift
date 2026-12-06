@@ -1,16 +1,69 @@
 import AppKit
 import SwiftUI
 
-// DirectMetal design system: one palette, one radius scale, one spacing grid and the shared primitives
-// (cards, section headers, pills, aligned form rows, hover lift, sheet chrome) every launcher surface uses.
-//
-// Rules: graphite/monochrome chrome plus ONE interactive accent (slate blue). Emerald, amber and crimson
-// are reserved for health, status and destructive states. No violet, lavender or rainbow tints anywhere.
+// DirectMetal Design System — Meta Astryx token architecture (4pt spatial scale, semantic concentric
+// radii, foreground/background paired emphasis, quiet elevation) dressed in a soft modern Pastel
+// palette for both macOS Light Mode (porcelain cream) and Dark Mode (velvet twilight), paired with
+// Apple Games Liquid Glass chrome and physical spring motion.
 
-// MARK: - Colour
+// MARK: - Pastel Accent Family (Astryx paired foreground/surface/border tokens)
+
+enum DMPastel: String, CaseIterable, Sendable {
+    case periwinkle
+    case mint
+    case peach
+    case butter
+    case blush
+    case lavender
+
+    private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
+    }
+
+    var ink: Color {
+        switch self {
+        case .periwinkle: return DMColor.dynamic(light: Self.rgb(79, 95, 204), dark: Self.rgb(174, 188, 255))
+        case .mint:       return DMColor.dynamic(light: Self.rgb(36, 138, 108), dark: Self.rgb(138, 226, 198))
+        case .peach:      return DMColor.dynamic(light: Self.rgb(196, 98, 72), dark: Self.rgb(255, 188, 160))
+        case .butter:     return DMColor.dynamic(light: Self.rgb(168, 118, 28), dark: Self.rgb(250, 222, 144))
+        case .blush:      return DMColor.dynamic(light: Self.rgb(192, 82, 122), dark: Self.rgb(248, 174, 198))
+        case .lavender:   return DMColor.dynamic(light: Self.rgb(122, 92, 200), dark: Self.rgb(202, 180, 255))
+        }
+    }
+
+    var fill: Color {
+        switch self {
+        case .periwinkle: return DMColor.dynamic(light: Self.rgb(232, 237, 255, 0.92), dark: Self.rgb(142, 160, 255, 0.17))
+        case .mint:       return DMColor.dynamic(light: Self.rgb(224, 247, 239, 0.92), dark: Self.rgb(124, 218, 188, 0.16))
+        case .peach:      return DMColor.dynamic(light: Self.rgb(255, 236, 226, 0.92), dark: Self.rgb(255, 178, 148, 0.17))
+        case .butter:     return DMColor.dynamic(light: Self.rgb(255, 245, 214, 0.92), dark: Self.rgb(248, 214, 128, 0.16))
+        case .blush:      return DMColor.dynamic(light: Self.rgb(255, 232, 240, 0.92), dark: Self.rgb(246, 162, 192, 0.17))
+        case .lavender:   return DMColor.dynamic(light: Self.rgb(239, 232, 255, 0.92), dark: Self.rgb(186, 162, 255, 0.17))
+        }
+    }
+
+    var border: Color {
+        switch self {
+        case .periwinkle: return DMColor.dynamic(light: Self.rgb(184, 196, 248, 0.8), dark: Self.rgb(174, 188, 255, 0.28))
+        case .mint:       return DMColor.dynamic(light: Self.rgb(166, 224, 205, 0.8), dark: Self.rgb(138, 226, 198, 0.28))
+        case .peach:      return DMColor.dynamic(light: Self.rgb(246, 198, 178, 0.8), dark: Self.rgb(255, 188, 160, 0.28))
+        case .butter:     return DMColor.dynamic(light: Self.rgb(242, 212, 144, 0.8), dark: Self.rgb(250, 222, 144, 0.28))
+        case .blush:      return DMColor.dynamic(light: Self.rgb(244, 190, 210, 0.8), dark: Self.rgb(248, 174, 198, 0.28))
+        case .lavender:   return DMColor.dynamic(light: Self.rgb(206, 192, 248, 0.8), dark: Self.rgb(202, 180, 255, 0.28))
+        }
+    }
+
+    /// Deterministic pastel aura for game cards that only have a square icon.
+    static func forTitle(_ title: String) -> DMPastel {
+        let all = Self.allCases
+        let sum = title.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        return all[abs(sum) % all.count]
+    }
+}
+
+// MARK: - Core Semantic Colour Tokens (Astryx color-emphasis contract)
 
 enum DMColor {
-    /// Resolves per appearance at draw time, so every token works in both macOS Light and Dark Mode.
     static func dynamic(light: NSColor, dark: NSColor) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
@@ -21,33 +74,38 @@ enum DMColor {
         NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
     }
 
-    // Ink
-    static let ink = Color.primary
-    static let inkMuted = Color.secondary
-    static let inkFaint = dynamic(light: rgb(0, 0, 0, 0.42), dark: rgb(255, 255, 255, 0.38))
+    // Ink (high-contrast warm charcoal in Light, soft alabaster in Dark)
+    static let ink = dynamic(light: rgb(35, 32, 46), dark: rgb(247, 245, 252))
+    static let inkMuted = dynamic(light: rgb(98, 92, 118), dark: rgb(182, 174, 202))
+    static let inkFaint = dynamic(light: rgb(146, 138, 166), dark: rgb(128, 120, 152))
 
-    // Surfaces (translucent, so they sit correctly on sidebar, window and text backgrounds alike)
-    static let canvas = Color(nsColor: .windowBackgroundColor)
-    static let surface = dynamic(light: rgb(0, 0, 0, 0.028), dark: rgb(255, 255, 255, 0.045))
-    static let surfaceRaised = dynamic(light: rgb(0, 0, 0, 0.055), dark: rgb(255, 255, 255, 0.085))
-    static let surfaceSolid = dynamic(light: rgb(255, 255, 255), dark: rgb(38, 38, 41))
+    // Pastel canvases & elevated surfaces (porcelain cream in Light, twilight plum-slate in Dark)
+    static let canvas = dynamic(light: rgb(251, 248, 244), dark: rgb(25, 23, 34))
+    static let surface = dynamic(light: rgb(255, 254, 252, 0.86), dark: rgb(38, 35, 52, 0.82))
+    static let surfaceRaised = dynamic(light: rgb(246, 242, 252, 0.94), dark: rgb(52, 48, 70, 0.90))
+    static let surfaceSolid = dynamic(light: rgb(255, 255, 255), dark: rgb(40, 37, 54))
 
-    // Hairlines (1 pt)
-    static let hairline = dynamic(light: rgb(0, 0, 0, 0.10), dark: rgb(255, 255, 255, 0.10))
-    static let hairlineStrong = dynamic(light: rgb(0, 0, 0, 0.20), dark: rgb(255, 255, 255, 0.22))
+    // Hairlines & Astryx glass rims
+    static let hairline = dynamic(light: rgb(120, 108, 152, 0.14), dark: rgb(224, 216, 255, 0.11))
+    static let hairlineStrong = dynamic(light: rgb(110, 96, 150, 0.26), dark: rgb(232, 224, 255, 0.24))
 
-    // The one interactive accent: slate / steel blue.
-    static let accent = dynamic(light: rgb(52, 101, 158), dark: rgb(132, 170, 214))
-    static let accentSurface = dynamic(light: rgb(52, 101, 158, 0.11), dark: rgb(132, 170, 214, 0.16))
+    // Primary interactive accent (soft periwinkle)
+    static let accent = DMPastel.periwinkle.ink
+    static let accentSurface = DMPastel.periwinkle.fill
 
-    // Primary call to action: inverted ink for maximum contrast in both appearances.
-    static let ctaFill = dynamic(light: rgb(28, 28, 30), dark: rgb(244, 244, 246))
-    static let ctaInk = dynamic(light: rgb(255, 255, 255), dark: rgb(20, 20, 22))
+    // Primary call to action (plush deep plum-ink in Light, warm porcelain white in Dark)
+    static let ctaFill = dynamic(light: rgb(38, 34, 52), dark: rgb(251, 248, 244))
+    static let ctaInk = dynamic(light: rgb(255, 254, 252), dark: rgb(29, 26, 42))
 
-    // Semantic (status only)
-    static let success = dynamic(light: rgb(24, 128, 84), dark: rgb(72, 196, 138))
-    static let warning = dynamic(light: rgb(170, 106, 18), dark: rgb(230, 170, 70))
-    static let danger = dynamic(light: rgb(190, 50, 44), dark: rgb(240, 100, 92))
+    // Semantic status (pastel-harmonized emerald mint, honey butter, coral blush)
+    static let success = DMPastel.mint.ink
+    static let warning = DMPastel.butter.ink
+    static let danger = dynamic(light: rgb(206, 72, 86), dark: rgb(255, 146, 158))
+
+    // Specular rim stops for Liquid Glass cards, floating tab bar and toasts
+    static let specularTop = dynamic(light: rgb(255, 255, 255, 0.92), dark: rgb(255, 248, 255, 0.24))
+    static let specularBottom = dynamic(light: rgb(120, 108, 152, 0.12), dark: rgb(255, 255, 255, 0.05))
+    static let specularTopHover = dynamic(light: rgb(255, 255, 255, 0.98), dark: rgb(255, 248, 255, 0.36))
 }
 
 enum DMTone {
@@ -66,107 +124,56 @@ enum DMTone {
     var fill: Color {
         switch self {
         case .neutral: return DMColor.surfaceRaised
-        case .accent: return DMColor.accentSurface
-        case .success, .warning, .danger: return foreground.opacity(0.12)
+        case .accent: return DMPastel.periwinkle.fill
+        case .success: return DMPastel.mint.fill
+        case .warning: return DMPastel.butter.fill
+        case .danger: return DMPastel.blush.fill
         }
     }
 
     var stroke: Color {
-        self == .neutral ? DMColor.hairline : foreground.opacity(0.28)
+        switch self {
+        case .neutral: return DMColor.hairline
+        case .accent: return DMPastel.periwinkle.border
+        case .success: return DMPastel.mint.border
+        case .warning: return DMPastel.butter.border
+        case .danger: return DMPastel.blush.border
+        }
     }
 
-    /// Status dot colour; neutral dots read as "idle / not connected".
     var dot: Color {
         self == .neutral ? DMColor.inkFaint : foreground
     }
-}
 
-// MARK: - Scales
-
-enum DMRadius {
-    static let xs: CGFloat = 4
-    static let sm: CGFloat = 6
-    static let md: CGFloat = 10
-    static let lg: CGFloat = 14
-    static let xl: CGFloat = 18
-
-    /// Apple's corner-concentricity rule: a shape nested `inset` points inside a container with corner radius
-    /// `outer` uses `outer - inset`, so both curves share one centre. Never negative.
-    static func concentric(outer: CGFloat, inset: CGFloat) -> CGFloat {
-        max(outer - max(inset, 0), 0)
-    }
-}
-
-// MARK: - Motion
-
-/// Physical spring vocabulary (macOS 15 / 26 craft): every transition in the launcher uses one of these three.
-enum DMMotion {
-    /// Hover, press, toggles, star bounce.
-    static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.86)
-    /// Screen transitions, disclosure expansion, toasts.
-    static let smooth = Animation.spring(response: 0.36, dampingFraction: 0.86)
-    /// Card insertion, skeleton-to-library crossfade.
-    static let gentle = Animation.spring(response: 0.48, dampingFraction: 0.88)
-
-    /// System-wide Reduce Motion (for view-model driven state changes outside a SwiftUI environment).
-    @MainActor static var systemReduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    }
-
-    /// `withAnimation` that degrades to an instant change under Reduce Motion.
-    @MainActor static func perform(_ animation: Animation, _ body: () -> Void) {
-        if systemReduceMotion {
-            body()
-        } else {
-            withAnimation(animation, body)
+    var trazoSticker: TrazoSticker {
+        switch self {
+        case .neutral: return .sparkleFour
+        case .accent: return .gameMintGem
+        case .success: return .checkmark
+        case .warning, .danger: return .exclamationMark
         }
     }
 }
 
-// MARK: - Specular glass rim
+// MARK: - Astryx Shape, Spatial & Typography Scales
 
-enum DMSpecular {
-    /// Top -> bottom rim gradient: bright catch-light fading to near-clear (Dark) or a soft shadow edge (Light).
-    static func colors(dark: Bool) -> [Color] {
-        dark ? [.white.opacity(0.22), .white.opacity(0.04)] : [.white.opacity(0.75), .black.opacity(0.08)]
-    }
-}
+enum DMRadius {
+    // Astryx semantic radius roles
+    static let inner: CGFloat = 8
+    static let element: CGFloat = 12
+    static let container: CGFloat = 16
+    static let page: CGFloat = 28
 
-/// Light-catching top-edge hairline: the Sequoia / Tahoe glass depth cue, built from macOS 15 primitives only.
-struct DMSpecularBorder<S: InsettableShape>: View {
-    let shape: S
-    var lineWidth: CGFloat = 1
-    @Environment(\.colorScheme) private var colorScheme
+    // Existing scale aliases kept for all sheets and tests
+    static let xs: CGFloat = 6
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 22
 
-    var body: some View {
-        shape
-            .strokeBorder(LinearGradient(colors: DMSpecular.colors(dark: colorScheme == .dark),
-                                         startPoint: .top, endPoint: .bottom),
-                          lineWidth: lineWidth)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-extension View {
-    /// Overlays a specular glass rim (fades in and out with `isActive`).
-    func dmSpecularRim<S: InsettableShape>(_ shape: S, isActive: Bool = true) -> some View {
-        overlay(DMSpecularBorder(shape: shape).opacity(isActive ? 1 : 0))
-    }
-}
-
-/// Pulsing emerald "live" indicator (running game, open store). Static under Reduce Motion.
-struct DMLiveDot: View {
-    var size: CGFloat = 7
-    var tone: DMTone = .success
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Image(systemName: "circle.fill")
-            .font(.system(size: size, weight: .bold))
-            .foregroundStyle(tone.dot)
-            .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
-            .accessibilityHidden(true)
+    /// Astryx concentricity formula: `max(0, outer - max(0, inset))`.
+    static func concentric(outer: CGFloat, inset: CGFloat) -> CGFloat {
+        max(0, outer - max(0, inset))
     }
 }
 
@@ -178,33 +185,226 @@ enum DMSpacing {
     static let lg: CGFloat = 16
     static let xl: CGFloat = 24
     static let xxl: CGFloat = 32
+    static let gutter: CGFloat = 36
 }
 
 enum DMFont {
-    static let eyebrow = Font.system(size: 10.5, weight: .semibold)
-    static let pill = Font.system(size: 10.5, weight: .medium)
-    static let pillMono = Font.system(size: 10, weight: .medium, design: .monospaced)
-    static let rowLabel = Font.system(size: 13)
-    static let rowCaption = Font.system(size: 11)
-    static let metric = Font.system(size: 13, weight: .medium).monospacedDigit()
-    static let heroTitle = Font.system(size: 28, weight: .bold)
+    static let eyebrow = Font.system(size: 11, weight: .semibold, design: .rounded)
+    static let pill = Font.system(size: 11, weight: .semibold, design: .rounded)
+    static let pillMono = Font.system(size: 10.5, weight: .medium, design: .monospaced)
+    static let rowLabel = Font.system(size: 13.5, weight: .medium)
+    static let rowCaption = Font.system(size: 11.5)
+    static let metric = Font.system(size: 13.5, weight: .semibold).monospacedDigit()
+    static let sectionTitle = Font.system(size: 20, weight: .bold, design: .rounded)
+    static let pageTitle = Font.system(size: 32, weight: .bold, design: .rounded)
+    static let heroTitle = Font.system(size: 34, weight: .bold, design: .rounded)
 }
 
 enum DMLayout {
-    /// Shared label column for two-column key/value rows so every value starts on the same line.
     static let labelColumn: CGFloat = 148
-    static let rowMinHeight: CGFloat = 30
-    static let contentMaxWidth: CGFloat = 980
+    static let rowMinHeight: CGFloat = 32
+    static let contentMaxWidth: CGFloat = 1120
+    static let topChromeHeight: CGFloat = 62
 }
 
-// MARK: - Card
+// MARK: - Spring Motion Tokens
 
-/// Elevated surface with a crisp 1 pt hairline. Nest at most one level deep.
+enum DMMotion {
+    static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.84)
+    static let smooth = Animation.spring(response: 0.36, dampingFraction: 0.86)
+    static let gentle = Animation.spring(response: 0.48, dampingFraction: 0.88)
+
+    static func screenTransition(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion
+            ? .opacity
+            : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.985)), removal: .opacity)
+    }
+
+    @MainActor
+    static func perform(_ animation: Animation, _ body: () -> Void) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            body()
+        } else {
+            withAnimation(animation, body)
+        }
+    }
+}
+
+// MARK: - Ambient Pastel Canvas & Cinematic Game Backdrop
+
+/// Whisper-soft pastel aura painted behind the full-bleed window canvas (both Light & Dark Mode).
+struct DMPastelCanvasBackdrop: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        ZStack {
+            DMColor.canvas
+            RadialGradient(
+                colors: [
+                    DMPastel.lavender.fill.opacity(isDark ? 0.55 : 0.72),
+                    Color.clear,
+                ],
+                center: .topLeading,
+                startRadius: 20,
+                endRadius: 560
+            )
+            RadialGradient(
+                colors: [
+                    DMPastel.peach.fill.opacity(isDark ? 0.45 : 0.65),
+                    Color.clear,
+                ],
+                center: .topTrailing,
+                startRadius: 30,
+                endRadius: 540
+            )
+            RadialGradient(
+                colors: [
+                    DMPastel.mint.fill.opacity(isDark ? 0.32 : 0.48),
+                    Color.clear,
+                ],
+                center: .bottomLeading,
+                startRadius: 20,
+                endRadius: 480
+            )
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Lush full-bleed backdrop for Apple Games hero banners and 16:9 cards. Uses real wide banner art when
+/// available, or synthesizes a rich pastel-lit ambient wash from the game's icon so every title looks vivid.
+struct CinematicGameBackdrop: View {
+    let entry: GameLibraryEntry
+    var isHero = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let pastel = DMPastel.forTitle(entry.title)
+        let secondary = DMPastel.allCases[(DMPastel.allCases.firstIndex(of: pastel)! + 2) % DMPastel.allCases.count]
+        let isDark = colorScheme == .dark
+        ZStack {
+            LinearGradient(
+                colors: [
+                    pastel.fill.opacity(isDark ? 0.95 : 1.0),
+                    secondary.fill.opacity(isDark ? 0.55 : 0.72),
+                    DMColor.surfaceRaised,
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [
+                    pastel.ink.opacity(isDark ? 0.24 : 0.16),
+                    Color.clear,
+                ],
+                center: .topTrailing,
+                startRadius: 8,
+                endRadius: isHero ? 360 : 190
+            )
+            ArtworkImageReader(entry: entry, style: .banner) { image in
+                if let image {
+                    let wide = image.size.width > image.size.height * 1.15
+                    if wide {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        // Synthesize a dreamy pastel-tinted studio wash from square PE icons.
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fill)
+                            .saturation(isDark ? 1.25 : 1.05)
+                            .blur(radius: isHero ? 48 : 28, opaque: true)
+                            .scaleEffect(1.32)
+                            .opacity(isDark ? 0.65 : 0.42)
+                    }
+                }
+            }
+            if isHero {
+                // Top scrim keeps floating Liquid Glass tab bar crisp; bottom scrim melts into pastel canvas.
+                LinearGradient(
+                    colors: [
+                        DMColor.canvas.opacity(isDark ? 0.48 : 0.36),
+                        Color.clear,
+                        DMColor.canvas.opacity(isDark ? 0.72 : 0.66),
+                        DMColor.canvas,
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color.clear,
+                        DMColor.canvas.opacity(isDark ? 0.35 : 0.18),
+                        DMColor.canvas.opacity(isDark ? 0.88 : 0.86),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Specular Rim & Astryx Cards
+
+enum DMSpecular {
+    static func colors(dark: Bool) -> [Color] {
+        dark
+            ? [Color.white.opacity(0.24), Color.white.opacity(0.05)]
+            : [Color.white.opacity(0.92), Color(red: 0.47, green: 0.42, blue: 0.60).opacity(0.12)]
+    }
+}
+
+struct DMSpecularRim: View {
+    var cornerRadius: CGFloat = DMRadius.container
+    var emphasized = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(
+                LinearGradient(
+                    colors: [emphasized ? DMColor.specularTopHover : DMColor.specularTop, DMColor.specularBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
+    }
+}
+
+struct DMSpecularCapsuleRim: View {
+    var emphasized = false
+
+    var body: some View {
+        Capsule(style: .continuous)
+            .strokeBorder(
+                LinearGradient(
+                    colors: [emphasized ? DMColor.specularTopHover : DMColor.specularTop, DMColor.specularBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
+    }
+}
+
 struct DMCard<Content: View>: View {
     var padding: CGFloat = DMSpacing.lg
-    var radius: CGFloat = DMRadius.md
-    /// Frosted `.regularMaterial` ground with a specular top rim (floating strips, banners).
-    var glass = false
+    var radius: CGFloat = DMRadius.container
+    var specularRim = true
+    var tint: DMPastel? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -212,19 +412,19 @@ struct DMCard<Content: View>: View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background {
-                if glass {
-                    shape.fill(.regularMaterial)
+            .background(tint?.fill ?? DMColor.surface, in: shape)
+            .overlay {
+                if let tint {
+                    shape.strokeBorder(tint.border, lineWidth: 1).allowsHitTesting(false)
+                } else if specularRim {
+                    DMSpecularRim(cornerRadius: radius)
                 } else {
-                    shape.fill(DMColor.surface)
+                    shape.strokeBorder(DMColor.hairline, lineWidth: 1).allowsHitTesting(false)
                 }
             }
-            .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
-            .dmSpecularRim(shape, isActive: glass)
     }
 }
 
-/// Grouped form container: rows separated by inset hairlines, like macOS 15 System Settings.
 struct DMFormCard<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -233,7 +433,7 @@ struct DMFormCard<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 content
             }
-            .padding(.horizontal, DMSpacing.md)
+            .padding(.horizontal, DMSpacing.lg)
             .padding(.vertical, DMSpacing.xs)
         }
     }
@@ -245,19 +445,22 @@ struct DMHairline: View {
     }
 }
 
-// MARK: - Section header
+// MARK: - Section Headers & Pills
 
 struct DMSectionHeader<Accessory: View>: View {
     let title: String
     var systemImage: String? = nil
+    var sticker: TrazoSticker? = nil
     var caption: String? = nil
     @ViewBuilder var accessory: Accessory
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
-            if let systemImage {
+        HStack(alignment: .center, spacing: DMSpacing.sm) {
+            if let sticker {
+                TrazoStickerView(sticker: sticker, size: 22)
+            } else if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(DMColor.inkFaint)
             }
             Text(title.uppercased())
@@ -281,36 +484,35 @@ struct DMSectionHeader<Accessory: View>: View {
 }
 
 extension DMSectionHeader where Accessory == EmptyView {
-    init(_ title: String, systemImage: String? = nil, caption: String? = nil) {
-        self.init(title: title, systemImage: systemImage, caption: caption) { EmptyView() }
+    init(_ title: String, systemImage: String? = nil, sticker: TrazoSticker? = nil, caption: String? = nil) {
+        self.init(title: title, systemImage: systemImage, sticker: sticker, caption: caption) { EmptyView() }
     }
 }
 
-/// Header + card, the standard block of every inspector tab.
 struct DMSection<Accessory: View, Content: View>: View {
     let title: String
     var systemImage: String? = nil
+    var sticker: TrazoSticker? = nil
     var caption: String? = nil
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DMSpacing.sm) {
-            DMSectionHeader(title: title, systemImage: systemImage, caption: caption) { accessory }
+        VStack(alignment: .leading, spacing: DMSpacing.sm + 2) {
+            DMSectionHeader(title: title, systemImage: systemImage, sticker: sticker, caption: caption) { accessory }
             content
         }
     }
 }
 
 extension DMSection where Accessory == EmptyView {
-    init(_ title: String, systemImage: String? = nil, caption: String? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, systemImage: systemImage, caption: caption, accessory: { EmptyView() }, content: content)
+    init(_ title: String, systemImage: String? = nil, sticker: TrazoSticker? = nil, caption: String? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.init(title: title, systemImage: systemImage, sticker: sticker, caption: caption,
+                  accessory: { EmptyView() }, content: content)
     }
 }
 
-// MARK: - Pill & status dot
-
-/// Restrained metadata pill: neutral by default, semantic tones only for status.
 struct DMPill: View {
     let text: String
     var systemImage: String? = nil
@@ -318,9 +520,9 @@ struct DMPill: View {
     var monospaced = false
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             if let systemImage {
-                Image(systemName: systemImage).font(.system(size: 9, weight: .semibold))
+                Image(systemName: systemImage).font(.system(size: 9.5, weight: .semibold))
             }
             Text(text)
                 .font(monospaced ? DMFont.pillMono : DMFont.pill)
@@ -328,27 +530,32 @@ struct DMPill: View {
         }
         .lineLimit(1)
         .fixedSize()
-        .padding(.horizontal, 6)
-        .padding(.vertical, 1.5)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2.5)
         .foregroundStyle(tone.foreground)
-        .background(tone.fill, in: RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DMRadius.xs, style: .continuous).strokeBorder(tone.stroke, lineWidth: 1))
+        .background(tone.fill, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(tone.stroke, lineWidth: 1))
     }
 }
 
 struct DMStatusDot: View {
     var tone: DMTone = .neutral
-    var size: CGFloat = 6
+    var size: CGFloat = 6.5
+    var pulsing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Circle().fill(tone.dot).frame(width: size, height: size)
+        Image(systemName: "circle.fill")
+            .font(.system(size: size))
+            .foregroundStyle(tone.dot)
+            .symbolEffect(.pulse, isActive: pulsing && !reduceMotion)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
-// MARK: - Aligned form rows
+// MARK: - Aligned Form Rows
 
-/// Two-column settings row: label (+ optional caption) on the leading edge, control pinned to the trailing
-/// edge. Every row shares the same insets, so pickers and toggles line up down the whole card.
 struct DMSettingRow<Control: View>: View {
     let title: String
     var caption: String? = nil
@@ -358,7 +565,7 @@ struct DMSettingRow<Control: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: DMSpacing.lg) {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(DMFont.rowLabel).foregroundStyle(DMColor.ink)
                     if let caption {
                         Text(caption)
@@ -373,13 +580,12 @@ struct DMSettingRow<Control: View>: View {
                     .fixedSize()
             }
             .frame(minHeight: DMLayout.rowMinHeight)
-            .padding(.vertical, DMSpacing.sm - 1)
+            .padding(.vertical, DMSpacing.sm)
             if showsDivider { DMHairline() }
         }
     }
 }
 
-/// Stacked variant for wide inputs (arguments, environment): label line, then a full-width field.
 struct DMFieldRow<Field: View>: View {
     let title: String
     var caption: String? = nil
@@ -402,7 +608,6 @@ struct DMFieldRow<Field: View>: View {
     }
 }
 
-/// Read-only two-column row with a fixed label column (values always start on the same vertical line).
 struct DMKeyValueRow<Value: View>: View {
     let label: String
     var showsDivider = true
@@ -421,7 +626,7 @@ struct DMKeyValueRow<Value: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: DMLayout.rowMinHeight - 4)
-            .padding(.vertical, DMSpacing.xs + 1)
+            .padding(.vertical, DMSpacing.xs + 2)
             if showsDivider { DMHairline() }
         }
     }
@@ -449,97 +654,81 @@ struct DMValueText: View {
     }
 }
 
-// MARK: - Motion
+// MARK: - Hover Lift & Shimmer
 
-/// Subtle 2 pt hover lift + border brighten + specular glass rim on a snappy spring.
-/// Under Reduce Motion only the border and rim change; never tilts or moves.
 struct DMHoverLiftModifier: ViewModifier {
-    var cornerRadius: CGFloat = DMRadius.md
+    var cornerRadius: CGFloat = DMRadius.container
     var isActive = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         let lifted = hovering && isActive
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
-            .overlay(
-                shape
-                    .strokeBorder(lifted ? DMColor.hairlineStrong : Color.clear, lineWidth: 1)
-                    .allowsHitTesting(false)
-            )
-            .dmSpecularRim(shape, isActive: lifted)
-            .shadow(color: .black.opacity(lifted ? 0.16 : 0), radius: lifted ? 10 : 0, y: lifted ? 4 : 0)
+            .overlay {
+                if lifted { DMSpecularRim(cornerRadius: cornerRadius, emphasized: true) }
+            }
+            .shadow(color: .black.opacity(lifted ? 0.14 : 0.03), radius: lifted ? 14 : 4, y: lifted ? 6 : 2)
             .offset(y: lifted && !reduceMotion ? -2 : 0)
             .animation(reduceMotion ? nil : DMMotion.snappy, value: lifted)
             .onHover { hovering = $0 }
     }
 }
 
-// MARK: - Shimmer
-
-/// Translucent sweep for loading placeholders; a calm static dim under Reduce Motion.
 struct DMShimmerModifier: ViewModifier {
-    var isActive = true
+    var active = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var phase: CGFloat = -1
+    @State private var phase: CGFloat = -0.75
 
     func body(content: Content) -> some View {
-        if !isActive {
-            content
-        } else if reduceMotion {
-            content.opacity(0.72)
-        } else {
-            content
-                .overlay {
+        content
+            .overlay {
+                if active && !reduceMotion {
                     GeometryReader { geo in
-                        let width = geo.size.width
+                        let width = max(geo.size.width, 1)
                         LinearGradient(
-                            colors: [.clear, .white.opacity(colorScheme == .dark ? 0.10 : 0.55), .clear],
-                            startPoint: .leading, endPoint: .trailing
+                            colors: [.clear, DMColor.specularTop.opacity(0.55), .clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
-                        .frame(width: width * 0.6)
-                        .offset(x: phase * width * 1.3)
-                        .blendMode(colorScheme == .dark ? .plusLighter : .normal)
+                        .frame(width: width * 0.7)
+                        .offset(x: phase * width)
                     }
+                    .clipped()
                     .allowsHitTesting(false)
                 }
-                .mask(content)
-                .onAppear {
-                    withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) { phase = 1.2 }
+            }
+            .opacity(active && reduceMotion ? 0.72 : 1)
+            .onAppear {
+                guard active && !reduceMotion else { return }
+                withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
+                    phase = 1.4
                 }
-        }
+            }
     }
 }
 
 extension View {
-    func dmShimmer(isActive: Bool = true) -> some View {
-        modifier(DMShimmerModifier(isActive: isActive))
-    }
-}
-
-extension View {
-    func dmHoverLift(cornerRadius: CGFloat = DMRadius.md, isActive: Bool = true) -> some View {
+    func dmHoverLift(cornerRadius: CGFloat = DMRadius.container, isActive: Bool = true) -> some View {
         modifier(DMHoverLiftModifier(cornerRadius: cornerRadius, isActive: isActive))
     }
+
+    func dmShimmer(active: Bool = true) -> some View {
+        modifier(DMShimmerModifier(active: active))
+    }
 }
 
-// MARK: - Buttons
+// MARK: - Buttons (Astryx scarce emphasis: one crisp primary, one soft glass secondary)
 
-/// The one primary call to action (inverted ink capsule). Steps on hover, presses on click.
 struct DMPrimaryButtonStyle: ButtonStyle {
     var large = false
-
     func makeBody(configuration: Configuration) -> some View {
         DMButtonBody(configuration: configuration, primary: true, large: large)
     }
 }
 
-/// Quiet secondary pill: raised surface + hairline.
 struct DMSecondaryButtonStyle: ButtonStyle {
     var large = false
-
     func makeBody(configuration: Configuration) -> some View {
         DMButtonBody(configuration: configuration, primary: false, large: large)
     }
@@ -556,18 +745,31 @@ private struct DMButtonBody: View {
     var body: some View {
         let shape = Capsule(style: .continuous)
         configuration.label
-            .font(.system(size: large ? 14 : 12.5, weight: .semibold))
+            .font(.system(size: large ? 14 : 12.5, weight: .semibold, design: .rounded))
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, large ? 20 : 12)
-            .frame(minHeight: large ? 34 : 26)
+            .padding(.horizontal, large ? 22 : 14)
+            .frame(minHeight: large ? 38 : 28)
             .foregroundStyle(primary ? DMColor.ctaInk : (configuration.role == .destructive ? DMColor.danger : DMColor.ink))
-            .background(primary ? DMColor.ctaFill : (hovering ? DMColor.surfaceRaised : DMColor.surface), in: shape)
-            .overlay(shape.strokeBorder(primary ? Color.clear : (hovering ? DMColor.hairlineStrong : DMColor.hairline), lineWidth: 1))
-            .brightness(primary && hovering && isEnabled ? 0.06 : 0)
-            .dmSpecularRim(shape, isActive: hovering && isEnabled)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.45)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .background {
+                if primary {
+                    shape.fill(DMColor.ctaFill)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                        .overlay(shape.fill(hovering ? DMColor.surfaceRaised.opacity(0.85) : DMColor.surface.opacity(0.65)))
+                }
+            }
+            .overlay {
+                if primary {
+                    shape.strokeBorder(DMColor.specularTop.opacity(0.35), lineWidth: 1).allowsHitTesting(false)
+                } else {
+                    DMSpecularCapsuleRim(emphasized: hovering)
+                }
+            }
+            .shadow(color: .black.opacity(primary ? (hovering ? 0.18 : 0.10) : (hovering ? 0.08 : 0.03)),
+                    radius: primary ? 10 : 6, y: primary ? 4 : 2)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : (hovering && !reduceMotion ? 1.02 : 1))
             .animation(reduceMotion ? nil : DMMotion.snappy, value: configuration.isPressed)
             .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
             .contentShape(shape)
@@ -575,9 +777,8 @@ private struct DMButtonBody: View {
     }
 }
 
-// MARK: - Sheet chrome
+// MARK: - Sheet Chrome
 
-/// Shared sheet header: icon tile, title, subtitle and an optional trailing accessory.
 struct DMSheetHeader<Accessory: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -590,13 +791,13 @@ struct DMSheetHeader<Accessory: View>: View {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(DMColor.ink)
-                        .frame(width: 34, height: 34)
-                        .background(DMColor.surfaceRaised, in: RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm + 2, style: .continuous).strokeBorder(DMColor.hairline))
+                        .foregroundStyle(DMColor.accent)
+                        .frame(width: 36, height: 36)
+                        .background(DMPastel.periwinkle.fill, in: RoundedRectangle(cornerRadius: DMRadius.element, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DMRadius.element, style: .continuous).strokeBorder(DMPastel.periwinkle.border))
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text(title).font(.system(size: 15.5, weight: .bold, design: .rounded)).lineLimit(1)
                     if let subtitle {
                         Text(subtitle).font(DMFont.rowCaption).foregroundStyle(DMColor.inkMuted).lineLimit(2)
                     }
@@ -608,6 +809,7 @@ struct DMSheetHeader<Accessory: View>: View {
             .padding(.vertical, DMSpacing.md + 2)
             DMHairline()
         }
+        .background(DMColor.canvas)
     }
 }
 
@@ -617,7 +819,6 @@ extension DMSheetHeader where Accessory == EmptyView {
     }
 }
 
-/// Shared sheet footer: leading status content and trailing actions on one hairline-topped bar.
 struct DMSheetFooter<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing

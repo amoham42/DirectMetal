@@ -1,30 +1,26 @@
 import AppKit
 import SwiftUI
 
-// Consumer-first storefront connection hub: sign in to Steam, Epic Games, GOG Galaxy, Battle.net or
-// Ubisoft Connect once and installed games flow into the library. Backed by StorefrontConnectionManager.swift
-// and the storefront methods on DirectMetalViewModel; styled by DirectMetalTheme.swift.
+// Apple Games "Stores" tab: pastel Astryx cards with bundled Trazo wax-crayon stickers for Steam,
+// Epic Games, GOG Galaxy, Battle.net and Ubisoft Connect.
 
 // MARK: - Presentation helpers
 
 extension StorefrontKind {
-    /// Short, human line for hub cards (the longer `tagline` is used as the hover help).
     var hubTagline: String {
         switch self {
-        case .steam: return "Your Steam library, playable on Mac."
+        case .steam: return "Your Steam library, playable natively on Mac."
         case .epic: return "Epic Games Store, including your free games."
         case .gog: return "DRM-free classics with cloud saves."
-        case .battlenet: return "Blizzard games like Diablo and Overwatch."
+        case .battlenet: return "Blizzard favorites like Diablo and Overwatch."
         case .ubisoft: return "Assassin’s Creed, Far Cry and more."
         }
     }
 
-    /// Label used under poster cards (keeps GOG short; the client is called GOG Galaxy).
     var cardLabel: String {
         self == .gog ? "GOG" : displayName
     }
 
-    /// Resolves a library entry's `storeSource` key.
     init?(storeSource: String?) {
         guard let raw = storeSource?.lowercased(), let kind = StorefrontKind(rawValue: raw) else { return nil }
         self = kind
@@ -32,7 +28,6 @@ extension StorefrontKind {
 }
 
 extension StorefrontStatus {
-    /// Live badge text: `Not connected` / `Connected · N games` / `Synced via Heroic` / `Detected in Whisky`.
     var badgeText: String {
         guard isConnected else { return "Not connected" }
         let games = "\(gameCount) game\(gameCount == 1 ? "" : "s")"
@@ -65,20 +60,13 @@ extension DirectMetalViewModel {
     }
 }
 
-/// Store glyph on a quiet graphite tile.
+/// Pastel tile featuring the storefront's Trazo hand-drawn sticker.
 struct StorefrontIcon: View {
     let kind: StorefrontKind
-    var size: CGFloat = 40
+    var size: CGFloat = 44
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-        Image(systemName: kind.symbolName)
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(DMColor.ink)
-            .frame(width: size, height: size)
-            .background(DMColor.surfaceRaised, in: shape)
-            .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
-            .accessibilityHidden(true)
+        TrazoStickerBadge(sticker: kind.trazoSticker, pastel: kind.pastel, size: size)
     }
 }
 
@@ -86,9 +74,10 @@ struct StorefrontIcon: View {
 
 struct StorefrontHubView: View {
     @ObservedObject var vm: DirectMetalViewModel
+    var onSelectStoreGames: ((StorefrontKind) -> Void)? = nil
 
     private static let primaryColumns: [GridItem] = [
-        GridItem(.adaptive(minimum: 250, maximum: 420), spacing: DMSpacing.lg, alignment: .top),
+        GridItem(.adaptive(minimum: 270, maximum: 420), spacing: DMSpacing.lg, alignment: .top),
     ]
 
     private var primaryKinds: [StorefrontKind] { StorefrontKind.allCases.filter(\.isPrimary) }
@@ -96,7 +85,7 @@ struct StorefrontHubView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DMSpacing.xl) {
+            VStack(alignment: .leading, spacing: 26) {
                 if vm.runtimePaths == nil {
                     RuntimeSetupCard(vm: vm)
                 }
@@ -106,147 +95,135 @@ struct StorefrontHubView: View {
                 }
                 LazyVGrid(columns: Self.primaryColumns, alignment: .leading, spacing: DMSpacing.lg) {
                     ForEach(primaryKinds) { kind in
-                        StorefrontCard(vm: vm, kind: kind, compact: false)
+                        StorefrontCard(vm: vm, kind: kind, compact: false, onViewGames: onSelectStoreGames)
                     }
                 }
-                DMSection("More Storefronts") {
+                DMSection("More Storefronts", sticker: .littleGreenAlien) {
                     LazyVGrid(columns: Self.primaryColumns, alignment: .leading, spacing: DMSpacing.lg) {
                         ForEach(moreKinds) { kind in
-                            StorefrontCard(vm: vm, kind: kind, compact: true)
+                            StorefrontCard(vm: vm, kind: kind, compact: true, onViewGames: onSelectStoreGames)
                         }
                     }
                 }
                 footer
             }
-            .padding(DMSpacing.xxl)
+            .padding(.horizontal, DMSpacing.gutter)
+            .padding(.top, DMLayout.topChromeHeight + 20)
+            .padding(.bottom, 76)
             .frame(maxWidth: DMLayout.contentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .navigationTitle("Stores")
+        .ignoresSafeArea(.container, edges: .top)
         .onAppear { vm.refreshStorefronts() }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: DMSpacing.sm) {
-            Text(vm.connectedStoreCount > 0
-                 ? "\(vm.connectedStoreCount) STORE\(vm.connectedStoreCount == 1 ? "" : "S") CONNECTED"
-                 : "WINDOWS GAMES ON APPLE SILICON")
-                .contentTransition(.numericText(value: Double(vm.connectedStoreCount)))
-                .animation(DMMotion.snappy, value: vm.connectedStoreCount)
-                .font(DMFont.eyebrow)
-                .tracking(0.9)
-                .foregroundStyle(DMColor.inkMuted)
-            Text("Connect Your Game Stores")
-                .font(.system(size: 30, weight: .bold))
-                .foregroundStyle(DMColor.ink)
-            Text("Sign in to your PC game stores once. Games you install appear in your library ready to play — no manual setup.")
-                .font(.system(size: 14))
-                .foregroundStyle(DMColor.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 560, alignment: .leading)
+        HStack(alignment: .center, spacing: 18) {
+            TrazoStickerBadge(sticker: .gameRewardChest, pastel: .lavender, size: 64)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(vm.connectedStoreCount > 0
+                     ? "\(vm.connectedStoreCount) STORE\(vm.connectedStoreCount == 1 ? "" : "S") CONNECTED"
+                     : "PC GAME STORES ON MAC")
+                    .font(DMFont.eyebrow)
+                    .tracking(1.0)
+                    .foregroundStyle(DMPastel.blush.ink)
+                Text("Connect Your Game Stores")
+                    .font(DMFont.pageTitle)
+                    .foregroundStyle(DMColor.ink)
+                Text("Sign in once. Games you install appear in Home and Library automatically — no manual setup.")
+                    .font(.system(size: 14, design: .rounded))
+                    .foregroundStyle(DMColor.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
-            Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(DMColor.warning)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.container, style: .continuous)
+        return HStack(alignment: .center, spacing: DMSpacing.md) {
+            TrazoStickerView(sticker: .exclamationMark, size: 24)
             Text(message)
                 .font(DMFont.rowLabel)
                 .foregroundStyle(DMColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
             Spacer(minLength: DMSpacing.sm)
-            Button {
-                vm.storefrontTaskError = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
+            Button { vm.storefrontTaskError = nil } label: {
+                Image(systemName: "xmark").font(.system(size: 10.5, weight: .semibold)).frame(width: 20, height: 20)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(DMColor.inkMuted)
-            .help("Dismiss")
-            .accessibilityLabel("Dismiss error")
         }
-        .padding(.horizontal, DMSpacing.md + 2)
-        .padding(.vertical, DMSpacing.md - 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DMTone.warning.fill, in: RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DMRadius.md, style: .continuous).strokeBorder(DMTone.warning.stroke, lineWidth: 1))
+        .padding(.horizontal, DMSpacing.lg)
+        .padding(.vertical, DMSpacing.md)
+        .background(DMPastel.butter.fill, in: shape)
+        .overlay(shape.strokeBorder(DMPastel.butter.border, lineWidth: 1))
     }
 
     private var footer: some View {
         VStack(spacing: 0) {
             DMHairline()
             HStack(spacing: DMSpacing.sm) {
+                TrazoStickerView(sticker: .gameCoin, size: 18)
                 Text("Have a standalone DRM-free Windows game?")
                     .font(DMFont.rowCaption)
                     .foregroundStyle(DMColor.inkMuted)
                 Button("Add Local Game…") { vm.openAddPanel() }
                     .buttonStyle(.borderless)
-                    .font(DMFont.rowCaption.weight(.medium))
+                    .font(DMFont.rowCaption.weight(.semibold))
                     .foregroundStyle(DMColor.accent)
-                    .help("Add a Windows .exe or a game folder (⌘O)")
                 Spacer(minLength: 0)
             }
             .padding(.top, DMSpacing.md)
         }
-        .padding(.top, DMSpacing.sm)
     }
 }
 
-// MARK: - Store card
+// MARK: - Pastel Store Card
 
 struct StorefrontCard: View {
     @ObservedObject var vm: DirectMetalViewModel
     let kind: StorefrontKind
-    /// Secondary storefronts use a denser card.
     var compact = false
+    var onViewGames: ((StorefrontKind) -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var status: StorefrontStatus? { vm.storefrontStatuses[kind] }
     private var isConnected: Bool { vm.isStorefrontConnected(kind) }
     private var isWorking: Bool { vm.activeStorefrontTask == kind }
     private var otherTaskRunning: Bool { vm.activeStorefrontTask != nil && !isWorking }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        DMCard(padding: compact ? DMSpacing.md + 2 : DMSpacing.lg + 2, radius: DMRadius.lg) {
-            VStack(alignment: .leading, spacing: compact ? DMSpacing.sm + 2 : DMSpacing.md + 2) {
-                HStack(alignment: .center, spacing: DMSpacing.md) {
-                    StorefrontIcon(kind: kind, size: compact ? 34 : 42)
+        DMCard(padding: compact ? 16 : 20, radius: DMRadius.container, tint: isConnected ? kind.pastel : nil) {
+            VStack(alignment: .leading, spacing: compact ? 12 : 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    StorefrontIcon(kind: kind, size: compact ? 40 : 48)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.displayName)
-                            .font(.system(size: compact ? 14 : 16, weight: .semibold))
+                            .font(.system(size: compact ? 15 : 17, weight: .bold, design: .rounded))
                             .foregroundStyle(DMColor.ink)
                             .lineLimit(1)
                         connectionBadge
                     }
                     Spacer(minLength: 0)
                     if isConnected && !isWorking {
-                        Button {
-                            vm.scanLibrary()
-                        } label: {
+                        Button { vm.scanLibrary() } label: {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .medium))
-                                .symbolEffect(.rotate, options: .repeating, isActive: vm.isScanning && !reduceMotion)
-                                .frame(width: 24, height: 24)
-                                .contentShape(Rectangle())
+                                .font(.system(size: 12, weight: .semibold))
+                                .symbolEffect(.rotate, isActive: vm.isScanning && !reduceMotion)
+                                .frame(width: 26, height: 26)
+                                .background(DMColor.surface, in: Circle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                         .foregroundStyle(DMColor.inkMuted)
                         .disabled(vm.isScanning)
                         .help("Sync newly installed \(kind.displayName) games")
-                        .accessibilityLabel("Sync \(kind.displayName) games")
                     }
                 }
                 Text(kind.hubTagline)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13, design: .rounded))
                     .foregroundStyle(DMColor.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: compact ? nil : 34, alignment: .topLeading)
-                    .help(kind.tagline)
                 Spacer(minLength: 0)
                 if isWorking {
                     progress
@@ -256,55 +233,42 @@ struct StorefrontCard: View {
             }
             .frame(maxHeight: .infinity, alignment: .topLeading)
         }
-        .dmHoverLift(cornerRadius: DMRadius.lg)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(kind.displayName), \(status?.badgeText ?? "checking")")
+        .dmHoverLift(cornerRadius: DMRadius.container)
     }
 
     @ViewBuilder
     private var connectionBadge: some View {
         if isWorking {
-            HStack(spacing: 5) {
-                DMLiveDot(size: 6, tone: .accent)
-                Text(status?.canOpenClient == true ? "Open" : "Setting up…")
-                    .font(DMFont.rowCaption.weight(.medium))
-                    .foregroundStyle(DMColor.accent)
-            }
+            DMPill(text: "Setting up…", tone: .accent)
         } else if let status {
             HStack(spacing: 5) {
                 DMStatusDot(tone: status.badgeTone)
                 Text(isConnected && !status.isConnected ? "Connected · \(vm.storeGameCount(kind)) games" : status.badgeText)
                     .font(DMFont.rowCaption.weight(.medium))
                     .monospacedDigit()
-                    .contentTransition(.numericText(value: Double(vm.storeGameCount(kind))))
-                    .animation(reduceMotion ? nil : DMMotion.snappy, value: vm.storeGameCount(kind))
+                    .contentTransition(.numericText())
                     .foregroundStyle(isConnected ? DMColor.ink : DMColor.inkMuted)
                     .lineLimit(1)
             }
         } else {
-            Text("Checking…")
-                .font(DMFont.rowCaption)
-                .foregroundStyle(DMColor.inkFaint)
+            Text("Checking…").font(DMFont.rowCaption).foregroundStyle(DMColor.inkFaint)
         }
     }
 
     private var progress: some View {
-        VStack(alignment: .leading, spacing: DMSpacing.xs + 2) {
+        VStack(alignment: .leading, spacing: 6) {
             if vm.storefrontTaskFraction >= 0 {
                 ProgressView(value: min(max(vm.storefrontTaskFraction, 0), 1))
                     .progressViewStyle(.linear)
-                    .tint(DMColor.accent)
+                    .tint(kind.pastel.ink)
             } else {
-                ProgressView()
-                    .progressViewStyle(.linear)
-                    .tint(DMColor.accent)
+                ProgressView().progressViewStyle(.linear).tint(kind.pastel.ink)
             }
             Text(vm.storefrontTaskPhase.isEmpty ? "Working…" : vm.storefrontTaskPhase)
                 .font(DMFont.rowCaption)
                 .foregroundStyle(DMColor.inkMuted)
                 .lineLimit(2)
         }
-        .frame(minHeight: 26)
     }
 
     @ViewBuilder
@@ -315,11 +279,11 @@ struct StorefrontCard: View {
                     Button("Open \(kind.shortName)") { vm.openStorefront(kind) }
                         .buttonStyle(DMPrimaryButtonStyle())
                         .disabled(otherTaskRunning || vm.runtimePaths == nil)
-                        .help("Open \(kind.displayName) to sign in, buy or install games")
                 }
-                Button("Games") { vm.selectStorefrontFilter(kind) }
-                    .buttonStyle(DMSecondaryButtonStyle())
-                    .help("Show your \(kind.displayName) games in the library")
+                Button("Games") {
+                    if let onViewGames { onViewGames(kind) } else { vm.selectStorefrontFilter(kind) }
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
                 Spacer(minLength: 0)
             }
         } else {
@@ -327,89 +291,61 @@ struct StorefrontCard: View {
                 Button("Connect \(kind.shortName)") { vm.connectStorefront(kind) }
                     .buttonStyle(DMPrimaryButtonStyle())
                     .disabled(otherTaskRunning || vm.runtimePaths == nil)
-                    .help(vm.runtimePaths == nil
-                          ? "Install the DirectMetal runtime first"
-                          : "Download and set up \(kind.displayName), then sign in")
                 Spacer(minLength: 0)
             }
         }
     }
 }
 
-// MARK: - Quick-connect strip (library shelf)
+// MARK: - Quick-Connect Strip (Library)
 
-/// Compact banner shown above the library until the user connects at least two primary stores.
 struct StorefrontQuickConnectStrip: View {
     @ObservedObject var vm: DirectMetalViewModel
     let onDismiss: () -> Void
 
-    private var unconnected: [StorefrontKind] {
+    private var unconnectedPrimary: [StorefrontKind] {
         StorefrontKind.allCases.filter { $0.isPrimary && !vm.isStorefrontConnected($0) }
     }
 
     var body: some View {
-        DMCard(padding: DMSpacing.md + 2, radius: DMRadius.lg, glass: true) {
-            HStack(alignment: .center, spacing: DMSpacing.md) {
-                Image(systemName: "link")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(DMColor.accent)
-                    .frame(width: 30, height: 30)
-                    .background(DMColor.accentSurface, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: DMSpacing.sm) {
-                    Text("Connect Steam, Epic Games, or GOG to play your PC library directly")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(DMColor.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let task = vm.activeStorefrontTask {
-                        HStack(spacing: DMSpacing.sm) {
-                            ProgressView().controlSize(.mini)
-                            Text(vm.storefrontTaskPhase.isEmpty ? "Setting up \(task.displayName)…" : vm.storefrontTaskPhase)
-                                .font(DMFont.rowCaption)
-                                .foregroundStyle(DMColor.inkMuted)
-                                .lineLimit(1)
+        let shape = RoundedRectangle(cornerRadius: DMRadius.container, style: .continuous)
+        HStack(alignment: .center, spacing: 14) {
+            TrazoStickerBadge(sticker: .gameRewardChest, pastel: .peach, size: 40)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("Connect Steam, Epic Games, or GOG to play your PC library directly")
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(DMColor.ink)
+                HStack(spacing: 8) {
+                    ForEach(unconnectedPrimary) { kind in
+                        Button { vm.connectStorefront(kind) } label: {
+                            HStack(spacing: 5) {
+                                TrazoStickerView(sticker: kind.trazoSticker, size: 15)
+                                Text("Connect \(kind.shortName)")
+                            }
                         }
-                    } else {
-                        pills
+                        .buttonStyle(DMSecondaryButtonStyle())
+                        .disabled(vm.activeStorefrontTask != nil || vm.runtimePaths == nil)
                     }
+                    Button("All Stores…") { vm.openStorefrontsHub() }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(DMColor.accent)
                 }
-                Spacer(minLength: 0)
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(DMColor.inkFaint)
-                .help("Hide this suggestion (stores stay available in the sidebar)")
-                .accessibilityLabel("Hide store suggestion")
             }
-        }
-    }
-
-    private var pills: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: DMSpacing.sm) { pillButtons }
-            VStack(alignment: .leading, spacing: DMSpacing.xs + 2) { pillButtons }
-        }
-    }
-
-    @ViewBuilder
-    private var pillButtons: some View {
-        ForEach(unconnected) { kind in
-            Button {
-                vm.connectStorefront(kind)
-            } label: {
-                Label("Connect \(kind.shortName)", systemImage: kind.symbolName)
+            Spacer(minLength: 4)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .frame(width: 22, height: 22)
             }
-            .buttonStyle(DMSecondaryButtonStyle())
-            .disabled(vm.runtimePaths == nil)
-            .help(vm.runtimePaths == nil ? "Install the DirectMetal runtime first" : kind.tagline)
-        }
-        Button("All Stores…") { vm.openStorefrontsHub() }
             .buttonStyle(.borderless)
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(DMColor.accent)
+            .foregroundStyle(DMColor.inkMuted)
+            .help("Hide this banner")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(.ultraThinMaterial, in: shape)
+        .background(DMPastel.peach.fill.opacity(0.45), in: shape)
+        .overlay(DMSpecularRim(cornerRadius: DMRadius.container))
     }
 }
