@@ -86,6 +86,8 @@ private func printUsage() {
                                          Apply newly matched community profiles across the library safely
       DirectMetal library verify [--fix] [--json|--markdown]
                                          Detect updated, moved, missing, or corrupted game executables (PE hash drift)
+      DirectMetal library mods <id_or_title|path> [--json|--markdown]
+                                         Detect mod loaders (BepInEx, MelonLoader, REFramework, SKSE, UE4SS, ReShade) & WINEDLLOVERRIDES
       DirectMetal library explain <id_or_title> [--json|--markdown]
                                          Preview full dry-run launch plan without spawning Wine
       DirectMetal library lint <id_or_title> [--json|--markdown]

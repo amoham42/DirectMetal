@@ -402,6 +402,35 @@ func runLibraryCLI(args: [String]) -> Int32 {
         let unresolvedIssues = report.missingCount + report.unreadableCount + (doFix ? 0 : report.updatedCount)
         return unresolvedIssues > 0 ? 2 : 0
 
+    case "mods", "scan-mods":
+        let asJSON = rest.contains("--json")
+        let asMarkdown = rest.contains("--markdown") || rest.contains("--md")
+        let key = rest.filter { $0 != "--json" && $0 != "--markdown" && $0 != "--md" }.joined(separator: " ")
+        guard !key.isEmpty else {
+            fputs("error: library mods requires <id_or_title_or_path> [--json|--markdown]\n", stderr)
+            return 1
+        }
+        let report: ModLoaderScanReport
+        if let entry = mgr.entry(idOrTitle: key) {
+            report = ModLoaderDetector.scan(exePath: entry.exePath)
+        } else {
+            let expanded = (key as NSString).expandingTildeInPath
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDir), isDir.boolValue {
+                report = ModLoaderDetector.scan(gameDirectory: URL(fileURLWithPath: expanded, isDirectory: true))
+            } else {
+                report = ModLoaderDetector.scan(exePath: expanded)
+            }
+        }
+        if asJSON {
+            printLibraryJSON(report)
+        } else if asMarkdown {
+            print(ModLoaderDetector.formatMarkdown(report))
+        } else {
+            print(ModLoaderDetector.formatText(report))
+        }
+        return 0
+
     case "explain", "plan":
         let asJSON = rest.contains("--json")
         let asMarkdown = rest.contains("--markdown")

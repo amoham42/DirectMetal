@@ -419,6 +419,9 @@ struct DirectMetalTests {
             ("ExecutableDriftDetector: PE update drift, missing/corrupt detection, refresh & home redaction", {
                 try testExecutableDriftDetector(tempRoot: tempRoot)
             }),
+            ("ModLoaderDetector: BepInEx, UE4SS, ReShade conflict, WINEDLLOVERRIDES merge & redaction", {
+                try testModLoaderDetector(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3336,5 +3339,41 @@ struct DirectMetalTests {
         try expect(!text.contains(tempRoot.path), "text report should redact home path")
         let md = ExecutableDriftDetector.formatMarkdown(report, home: tempRoot.path)
         try expect(md.contains("\\|") && !md.contains(tempRoot.path), "markdown report should escape pipes and redact home")
+    }
+
+    private static func testModLoaderDetector(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let cleanDir = tempRoot.appendingPathComponent("clean_game", isDirectory: true)
+        try fm.createDirectory(at: cleanDir, withIntermediateDirectories: true)
+        let cleanReport = ModLoaderDetector.scan(gameDirectory: cleanDir)
+        try expectEqual(cleanReport.isModded, false)
+        try expectNil(cleanReport.mergedWineDllOverrides)
+
+        // Standard Unreal Engine layout (<GameRoot>/Binaries/Win64/<Game>.exe) with BepInEx + UE4SS + ReShade
+        let moddedRoot = tempRoot.appendingPathComponent("modded_ue_game", isDirectory: true)
+        let win64Dir = moddedRoot.appendingPathComponent("Binaries/Win64", isDirectory: true)
+        try fm.createDirectory(at: win64Dir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: moddedRoot.appendingPathComponent("BepInEx", isDirectory: true), withIntermediateDirectories: true)
+        try Data().write(to: moddedRoot.appendingPathComponent("winhttp.dll"))
+        try fm.createDirectory(at: win64Dir.appendingPathComponent("ue4ss", isDirectory: true), withIntermediateDirectories: true)
+        try Data().write(to: win64Dir.appendingPathComponent("dwmapi.dll"))
+        try Data().write(to: win64Dir.appendingPathComponent("dxgi.dll"))
+        try Data("[GENERAL]\n".utf8).write(to: win64Dir.appendingPathComponent("ReShade.ini"))
+        let exeURL = win64Dir.appendingPathComponent("MyUEGame-Win64-Shipping.exe")
+        try Data().write(to: exeURL)
+
+        let report = ModLoaderDetector.scan(exePath: exeURL.path)
+        try expectEqual(report.isModded, true)
+        try expectEqual(report.hasGraphicsProxyConflict, true)
+        let kinds = Set(report.detectedLoaders.map(\.kind))
+        try expect(kinds.contains(.bepInEx), "should detect BepInEx")
+        try expect(kinds.contains(.ue4ss), "should detect UE4SS")
+        try expect(kinds.contains(.graphicsProxy), "should detect ReShade/dxgi.dll conflict")
+        try expectEqual(report.mergedWineDllOverrides, "dwmapi=n,b;winhttp=n,b", "merged overrides should be sorted deterministically")
+
+        let text = ModLoaderDetector.formatText(report, home: tempRoot.path)
+        try expect(text.contains("dwmapi=n,b;winhttp=n,b") && !text.contains(tempRoot.path), "text report should include merged overrides and redact home")
+        let md = ModLoaderDetector.formatMarkdown(report, home: tempRoot.path)
+        try expect(md.contains("BepInEx") && !md.contains(tempRoot.path), "markdown report should include loader details and redact home")
     }
 }
