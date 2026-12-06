@@ -2,13 +2,11 @@ import AppKit
 import SwiftUI
 
 // Atmospheric game hero stage for GameDetailView: cover-art anchor over a desaturated, scrimmed backdrop,
-// crisp title + quiet metadata, and a clear action hierarchy (Play, one secondary, one overflow menu).
+// storefront eyebrow, crisp title + playtime, a readiness pill and one Play CTA with a single More menu.
 
 struct GameDetailHero: View {
     @ObservedObject var vm: DirectMetalViewModel
     let entry: GameLibraryEntry
-    /// Runs the executable drift check (shown in the Environment & Mods tab).
-    let onVerify: () -> Void
 
     @State private var showRename = false
     @State private var renameDraft = ""
@@ -23,7 +21,7 @@ struct GameDetailHero: View {
                 .shadow(color: .black.opacity(0.22), radius: 12, y: 5)
             VStack(alignment: .leading, spacing: DMSpacing.sm + 2) {
                 VStack(alignment: .leading, spacing: DMSpacing.xs) {
-                    Text(eyebrow(e))
+                    Text(Self.eyebrow(for: e))
                         .font(DMFont.eyebrow)
                         .tracking(0.9)
                         .foregroundStyle(DMColor.inkMuted)
@@ -31,9 +29,7 @@ struct GameDetailHero: View {
                     titleRow(e)
                     metadataRow(e)
                 }
-                if e.profileID != nil {
-                    profileRow(e)
-                }
+                statusPill(e)
                 actionRow(e)
                     .padding(.top, DMSpacing.xs)
                 statusHint
@@ -50,18 +46,15 @@ struct GameDetailHero: View {
             Button("Rename") { commitRename() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Changes the display name only. Files, prefix and settings stay as they are.")
+            Text("Changes the display name only. Your game files and settings stay as they are.")
         }
     }
 
     // MARK: Text
 
-    private func eyebrow(_ e: GameLibraryEntry) -> String {
-        var parts: [String] = [StorePill.info(e.storeSource)?.label ?? "Windows"]
-        if e.architecture != "unknown" { parts.append(e.architecture) }
-        let apis = LauncherStyle.apiBadges(for: e).map(\.text).filter { $0 != "MetalFX" }
-        if !apis.isEmpty { parts.append(apis.joined(separator: " / ")) }
-        return parts.joined(separator: "  ·  ").uppercased()
+    /// Human storefront label only (`STEAM`, `EPIC GAMES`, … or `LOCAL GAME`); never architecture or API tags.
+    static func eyebrow(for e: GameLibraryEntry) -> String {
+        (StorefrontKind(storeSource: e.storeSource)?.displayName ?? "Local Game").uppercased()
     }
 
     private func titleRow(_ e: GameLibraryEntry) -> some View {
@@ -79,8 +72,8 @@ struct GameDetailHero: View {
                     .foregroundStyle(e.isFavorite ? DMColor.ink : DMColor.inkFaint)
             }
             .buttonStyle(.plain)
-            .help(e.isFavorite ? "Remove from Favorites" : "Pin to Favorites")
-            .accessibilityLabel(e.isFavorite ? "Remove \(e.title) from Favorites" : "Pin \(e.title) to Favorites")
+            .help(e.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+            .accessibilityLabel(e.isFavorite ? "Remove \(e.title) from Favorites" : "Add \(e.title) to Favorites")
         }
     }
 
@@ -90,7 +83,6 @@ struct GameDetailHero: View {
                 Label(pt, systemImage: "timer")
             }
             Label(LauncherStyle.lastPlayedText(e.lastPlayedUtc), systemImage: "clock")
-            Label("\(e.playCount) play\(e.playCount == 1 ? "" : "s")", systemImage: "play.circle")
         }
         .font(.system(size: 12))
         .monospacedDigit()
@@ -99,21 +91,27 @@ struct GameDetailHero: View {
         .lineLimit(1)
     }
 
-    private func profileRow(_ e: GameLibraryEntry) -> some View {
-        let profile = vm.profile(for: e)
-        let verified = profile?.isVerified ?? false
-        return HStack(spacing: DMSpacing.sm) {
-            DMPill(text: verified ? "Verified profile" : "Community profile",
-                   systemImage: verified ? "checkmark.seal.fill" : "person.2",
-                   tone: verified ? .success : .neutral)
-            if let profile {
-                Text(profile.verificationLabel)
-                    .font(DMFont.rowCaption)
-                    .foregroundStyle(DMColor.inkMuted)
-                    .lineLimit(1)
-            }
+    /// Reassuring readiness pill: matched profile → optimized; otherwise ready (or runtime needed).
+    @ViewBuilder
+    private func statusPill(_ e: GameLibraryEntry) -> some View {
+        let (text, tone): (String, DMTone) = {
+            if vm.runtimePaths == nil { return ("Setup needed", .warning) }
+            if e.profileID != nil { return ("Optimized for Apple Silicon", .success) }
+            return ("Ready to Play", .success)
+        }()
+        HStack(spacing: 6) {
+            DMStatusDot(tone: tone)
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(tone.foreground)
         }
-        .help(e.profileNote ?? "Settings seeded from the community game profile database")
+        .padding(.horizontal, DMSpacing.sm + 1)
+        .padding(.vertical, 3)
+        .background(tone.fill, in: Capsule())
+        .overlay(Capsule().strokeBorder(tone.stroke, lineWidth: 1))
+        .help(e.profileNote ?? (e.profileID != nil
+                                ? "Tuned with a tested profile for this game"
+                                : "DirectMetal picks the best settings for your Mac automatically"))
     }
 
     // MARK: Actions
@@ -131,20 +129,11 @@ struct GameDetailHero: View {
                     }
                     Text(isRunningThis ? "Running…" : "Play")
                 }
-                .frame(minWidth: 88)
+                .frame(minWidth: 96)
             }
             .buttonStyle(DMPrimaryButtonStyle(large: true))
             .disabled(vm.isRunning || vm.runtimePaths == nil)
             .help(isRunningThis ? "\(e.title) is running" : "Play \(e.title) (⌘↩)")
-
-            Button {
-                vm.selectedID = e.id
-                vm.openLaunchPlan()
-            } label: {
-                Label("Launch Plan", systemImage: "list.bullet.rectangle")
-            }
-            .buttonStyle(DMSecondaryButtonStyle(large: true))
-            .help("Dry-run the resolved launch: engine, environment, prefix and DLL overrides (⇧⌘I)")
 
             overflowMenu(e)
         }
@@ -156,21 +145,33 @@ struct GameDetailHero: View {
                 renameDraft = e.title
                 showRename = true
             } label: { Label("Rename…", systemImage: "pencil") }
-            Button { vm.revealInFinder(e) } label: { Label("Reveal in Finder", systemImage: "folder") }
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(e.exePath, forType: .string)
-                vm.statusMessage = "Copied the executable path for \(e.title)."
-            } label: { Label("Copy Executable Path", systemImage: "doc.on.doc") }
+            Menu {
+                if vm.collections.isEmpty {
+                    Text("No collections yet")
+                } else {
+                    ForEach(vm.collections) { col in
+                        Button {
+                            vm.toggleGame(e, inCollection: col.id)
+                        } label: {
+                            Label(col.name, systemImage: col.gameIDs.contains(e.id) ? "checkmark.circle.fill" : col.symbolName)
+                        }
+                    }
+                }
+                Divider()
+                Button("Manage Collections…") { vm.openCollectionsManager() }
+            } label: { Label("Add to Collection", systemImage: "folder") }
             Divider()
-            Button { vm.createGameShortcut(e) } label: { Label("Create .app Shortcut", systemImage: "arrow.up.forward.app") }
             Button {
                 vm.selectedID = e.id
                 vm.openSaveBackups()
             } label: { Label("Back Up Saves…", systemImage: "externaldrive.badge.checkmark") }
+            Button { vm.createGameShortcut(e) } label: { Label("Create Dock Shortcut", systemImage: "arrow.up.forward.app") }
+            Button { vm.revealInFinder(e) } label: { Label("Reveal in Finder", systemImage: "folder") }
             Divider()
-            Button { onVerify() } label: { Label("Verify Executable", systemImage: "checkmark.shield") }
-            Button { vm.reinspect(e) } label: { Label("Re-inspect Executable", systemImage: "doc.viewfinder") }
+            Button {
+                vm.selectedID = e.id
+                vm.openLaunchPlan()
+            } label: { Label("Inspect Launch Plan…", systemImage: "list.bullet.rectangle") }
             Divider()
             Button(role: .destructive) {
                 vm.selectedID = e.id
@@ -186,7 +187,7 @@ struct GameDetailHero: View {
         .frame(width: 34, height: 34)
         .background(DMColor.surface, in: Circle())
         .overlay(Circle().strokeBorder(DMColor.hairline, lineWidth: 1).allowsHitTesting(false))
-        .help("More actions")
+        .help("More")
         .accessibilityLabel("More actions for \(e.title)")
     }
 
@@ -194,8 +195,8 @@ struct GameDetailHero: View {
     private var statusHint: some View {
         Group {
             if vm.runtimePaths == nil {
-                Label("Install the runtime to play", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(DMColor.danger)
+                Label("Finish setup above to play", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(DMColor.warning)
             } else if vm.isRunning && !isRunningThis {
                 Text("Another game is running")
                     .foregroundStyle(DMColor.inkMuted)

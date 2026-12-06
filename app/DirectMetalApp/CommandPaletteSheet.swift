@@ -741,6 +741,7 @@ struct CommandPaletteSheet: View {
         hasActivated = true
         vm.selectedID = entry.id
         vm.showGalleryView = false
+        vm.showStorefrontsView = false
         dismiss()
     }
 
@@ -749,6 +750,7 @@ struct CommandPaletteSheet: View {
         hasActivated = true
         vm.selectedID = entry.id
         vm.showGalleryView = false
+        vm.showStorefrontsView = false
         dismiss()
         if canLaunchGames {
             vm.play(entry)
@@ -783,8 +785,10 @@ struct CommandPaletteSheet: View {
             case .checkUpdates:
                 vm.openUpdates()
             case .posterGallery:
+                vm.showStorefrontsView = false
                 vm.showGalleryView = true
             case .detailInspector:
+                vm.showStorefrontsView = false
                 vm.showGalleryView = false
             case .exportBackup:
                 vm.exportLibraryBackup()

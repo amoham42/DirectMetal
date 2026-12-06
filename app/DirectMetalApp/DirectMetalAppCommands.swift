@@ -94,11 +94,14 @@ struct DirectMetalCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(vm == nil || (modal && vm?.showCollectionsSheet != true))
             Divider()
-            Button("Detail Inspector") { vm?.showGalleryView = false }
+            Button("Library") { vm?.showStorefrontsView = false; vm?.showGalleryView = true }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(vm == nil)
-            Button("Poster Gallery") { vm?.showGalleryView = true }
+            Button("Game Page") { vm?.showStorefrontsView = false; vm?.showGalleryView = false }
                 .keyboardShortcut("2", modifiers: .command)
+                .disabled(vm == nil || vm?.selectedEntry == nil)
+            Button("Stores") { vm?.openStorefrontsHub() }
+                .keyboardShortcut("3", modifiers: .command)
                 .disabled(vm == nil)
             Divider()
             Picker("Filter", selection: Binding(get: { vm?.libraryFilter ?? .all },

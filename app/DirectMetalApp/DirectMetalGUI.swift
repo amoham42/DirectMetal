@@ -102,8 +102,9 @@ final class DirectMetalViewModel: ObservableObject {
         LibrarySort(rawValue: UserDefaults.standard.string(forKey: LibrarySort.defaultsKey) ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(librarySort.rawValue, forKey: LibrarySort.defaultsKey) }
     }
-    /// Bumped by ⌘F; the sidebar focuses its search field on change.
+    /// Bumped by ⌘F; the library shelf focuses its search field on change (or when it next appears).
     @Published var searchFocusRequest: Int = 0
+    var searchFocusPending = false
     /// Most recent launch per game ID, for the "Last Launch Diagnostics" drawer.
     @Published var lastLaunches: [String: LaunchDiagnostics] = [:]
 
@@ -248,6 +249,9 @@ final class DirectMetalViewModel: ObservableObject {
     }
 
     func requestSearchFocus() {
+        searchFocusPending = true
+        showStorefrontsView = false
+        showGalleryView = true
         searchFocusRequest &+= 1
     }
 

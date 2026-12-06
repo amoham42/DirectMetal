@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Reusable launcher building blocks: badges, pills, monograms, artwork, the hardware telemetry strip,
-// sidebar rows and the status bar. Pure presentation, styled by DirectMetalTheme.swift.
+// Reusable launcher building blocks: badges, pills, monograms, artwork, the hardware telemetry strip
+// (Advanced → Diagnostics) and the consumer status bar. Pure presentation, styled by DirectMetalTheme.swift.
 
 // MARK: - Presentation helpers
 
@@ -363,52 +363,6 @@ struct PeripheralStrip: View {
     }
 }
 
-// MARK: - Sidebar row
-
-struct GameRow: View {
-    let entry: GameLibraryEntry
-    let isRunning: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            GameArtworkView(entry: entry, style: .icon, size: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    if let api = LauncherStyle.primaryAPI(for: entry) {
-                        Text(api)
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 0.5)
-                            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.secondary.opacity(0.5), lineWidth: 1))
-                    }
-                    Text(LauncherStyle.compactMetadata(for: entry))
-                        .font(.system(size: 11))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            if isRunning {
-                ProgressView().controlSize(.small)
-                    .help("Running")
-            } else if entry.isFavorite {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .help("Pinned Favorite")
-                    .accessibilityLabel("Favorite")
-            }
-        }
-        .padding(.vertical, 3)
-        .help(LaunchDiagnostics.redactHome(entry.exePath))
-    }
-}
-
 // MARK: - Status bar
 
 struct LauncherStatusBar: View {
@@ -424,6 +378,17 @@ struct LauncherStatusBar: View {
         Rectangle().fill(DMColor.hairlineStrong).frame(width: 1, height: 10)
     }
 
+    /// "Steam connected" · "Steam & Epic connected" · "3 stores connected", or nil when none are.
+    private var storesSummary: String? {
+        let names = vm.connectedStorefrontNames
+        switch names.count {
+        case 0: return nil
+        case 1: return "\(names[0]) connected"
+        case 2: return "\(names[0]) & \(names[1]) connected"
+        default: return "\(names.count) stores connected"
+        }
+    }
+
     var body: some View {
         HStack(spacing: DMSpacing.md - 2) {
             DMStatusDot(tone: tone, size: 7)
@@ -435,14 +400,21 @@ struct LauncherStatusBar: View {
             Spacer(minLength: DMSpacing.md)
             Group {
                 Text("\(vm.library.count) game\(vm.library.count == 1 ? "" : "s")")
-                separator
-                HStack(spacing: 5) {
-                    DMStatusDot(tone: vm.runtimePaths == nil ? .danger : .success)
-                    Text(vm.runtimePaths == nil ? "Runtime missing" : "Runtime ready")
+                if let stores = storesSummary {
+                    separator
+                    Text(stores)
                 }
-                .foregroundStyle(vm.runtimePaths == nil ? DMColor.danger : DMColor.inkMuted)
+                if vm.runtimePaths == nil {
+                    separator
+                    HStack(spacing: 5) {
+                        DMStatusDot(tone: .warning)
+                        Text("Setup needed")
+                    }
+                    .foregroundStyle(DMColor.warning)
+                }
                 separator
-                Text(vm.gpuSummary)
+                Text(vm.gpuInfo.gpuName)
+                    .help(vm.gpuSummary)
                 separator
                 Text("v\(RuntimeLauncher.appVersion())")
             }

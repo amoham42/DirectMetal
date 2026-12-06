@@ -1,8 +1,78 @@
 import AppKit
 import SwiftUI
 
-// "Play & Graphics" and "Environment & Mods" inspector tabs for GameDetailView.
+// Consumer quick controls for the Game Page, plus the power-user "Play & Graphics" and
+// "Environment & Mods" inspector tabs shown under Advanced & Troubleshooting.
 // Every row is a DMSettingRow / DMFieldRow / DMKeyValueRow so labels and controls share the same edges.
+
+// MARK: - Quick controls (consumer, jargon-free)
+
+struct GameQuickControlsCard: View {
+    @ObservedObject var vm: DirectMetalViewModel
+    @ObservedObject var peripherals: PeripheralMonitor
+    let entry: GameLibraryEntry
+
+    private static let frameRateChoices: [(cap: Int, label: String)] = [
+        (0, "Auto"), (120, "120 FPS"), (60, "60 FPS"), (40, "40 FPS"), (30, "30 FPS"),
+    ]
+
+    /// Standard choices plus the game's current cap when it was set to something else in Advanced.
+    private func frameRateOptions(_ e: GameLibraryEntry) -> [(cap: Int, label: String)] {
+        var out = Self.frameRateChoices
+        if !out.contains(where: { $0.cap == e.fpsCap }) {
+            out.append((e.fpsCap, "\(e.fpsCap) FPS"))
+        }
+        return out
+    }
+
+    private var controllerCaption: String {
+        guard let first = peripherals.controllers.first else { return "No controller connected" }
+        let extra = peripherals.controllers.count - 1
+        return first.summary + (extra > 0 ? " +\(extra) more" : "")
+    }
+
+    var body: some View {
+        let e = entry
+        let preset = SimpleQualityPreset.infer(from: e)
+        let presetBinding = Binding<SimpleQualityPreset>(
+            get: { SimpleQualityPreset.infer(from: e) },
+            set: { vm.applySimplePreset($0, for: e) }
+        )
+        DMSection("Quick Settings") {
+            DMFormCard {
+                DMSettingRow(title: "Graphics Preset", caption: preset.caption) {
+                    Picker("Graphics Preset", selection: presetBinding) {
+                        ForEach(SimpleQualityPreset.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                DMSettingRow(title: "Frame Rate Limit", caption: "Lower limits run cooler and quieter") {
+                    Picker("Frame Rate Limit", selection: vm.binding(e, \.fpsCap)) {
+                        ForEach(frameRateOptions(e), id: \.cap) { opt in
+                            Text(opt.label).tag(opt.cap)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 130)
+                }
+                DMSettingRow(title: "Show FPS Counter", caption: "Frame rate overlay while you play") {
+                    Toggle("Show FPS Counter", isOn: vm.binding(e, \.enableHUD))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                DMSettingRow(title: "Controller", caption: controllerCaption, showsDivider: false) {
+                    HStack(spacing: DMSpacing.sm) {
+                        DMStatusDot(tone: peripherals.controllers.isEmpty ? .neutral : .success)
+                        Button("Configure…") { vm.openControllers() }
+                            .buttonStyle(DMSecondaryButtonStyle())
+                            .help("Remap buttons, tune dead zones and haptics, and test input live")
+                    }
+                }
+            }
+        }
+        .onAppear { peripherals.refresh() }
+    }
+}
 
 // MARK: - Play & Graphics
 

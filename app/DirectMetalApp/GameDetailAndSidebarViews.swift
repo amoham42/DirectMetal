@@ -1,68 +1,207 @@
 import AppKit
 import SwiftUI
 
-// Sidebar, per-game detail inspector shell, and the welcome / empty state.
-// Hero: GameDetailHeroView.swift · Tabs: GameSettingsPanel.swift, GameDiagnosticsPanel.swift ·
-// Tokens & primitives: DirectMetalTheme.swift · Components: LauncherComponents.swift
+// Consumer sidebar navigation (Library · Stores · Collections · Recent) and the calm Game Page shell.
+// Hero: GameDetailHeroView.swift · Quick controls & power-user tabs: GameSettingsPanel.swift,
+// GameDiagnosticsPanel.swift · Stores: StorefrontHubView.swift · Tokens: DirectMetalTheme.swift
 
 // MARK: - Sidebar
 
+/// One sidebar destination. Selection is derived from view-model state, so toolbar, menus and the
+/// command palette always keep the highlight in sync.
+enum SidebarDestination: Hashable {
+    case allGames
+    case favorites
+    case stores
+    case store(StorefrontKind)
+    case collection(String)
+    case game(String)
+}
+
 struct LibrarySidebar: View {
     @ObservedObject var vm: DirectMetalViewModel
-    @FocusState private var searchFocused: Bool
 
-    private var headerText: String {
-        let shown = vm.filteredLibrary.count
-        return vm.isFiltering ? "Showing \(shown) of \(vm.library.count)" : "Library · \(vm.library.count)"
+    private var visibleStores: [StorefrontKind] {
+        StorefrontKind.allCases.filter { $0.isPrimary || vm.isStorefrontConnected($0) }
+    }
+
+    private var recentGames: [GameLibraryEntry] {
+        Array(LibrarySort.recent.sorted(vm.library).prefix(6))
+    }
+
+    private var favoritesCount: Int {
+        vm.library.reduce(0) { $0 + ($1.isFavorite ? 1 : 0) }
+    }
+
+    private var selection: Binding<SidebarDestination?> {
+        Binding(get: { currentDestination }, set: { if let dest = $0 { navigate(to: dest) } })
+    }
+
+    private var currentDestination: SidebarDestination? {
+        if vm.showStorefrontsView { return .stores }
+        if !vm.showGalleryView, let id = vm.selectedID { return .game(id) }
+        if let store = vm.activeStoreFilter { return .store(store) }
+        if let col = vm.activeCollectionID { return .collection(col) }
+        switch vm.libraryFilter {
+        case .all: return .allGames
+        case .favorites: return .favorites
+        default: return nil
+        }
     }
 
     var body: some View {
-        List(selection: $vm.selectedID) {
+        List(selection: selection) {
+            Section("Library") {
+                navRow("All Games", systemImage: "square.grid.2x2") {
+                    countLabel(vm.library.count)
+                }
+                .tag(SidebarDestination.allGames)
+                navRow("Favorites", systemImage: "star") {
+                    countLabel(favoritesCount)
+                }
+                .tag(SidebarDestination.favorites)
+                navRow("Connect Stores", systemImage: "link") {
+                    if vm.connectedStoreCount > 0 {
+                        countLabel(vm.connectedStoreCount)
+                    } else {
+                        Text("Set up").font(DMFont.rowCaption).foregroundStyle(DMColor.accent)
+                    }
+                }
+                .tag(SidebarDestination.stores)
+            }
+
+            Section("Stores") {
+                ForEach(visibleStores) { kind in
+                    storeRow(kind).tag(SidebarDestination.store(kind))
+                }
+            }
+
             Section {
-                ForEach(vm.filteredLibrary) { entry in
-                    GameRow(entry: entry, isRunning: vm.runningGameID == entry.id)
-                        .tag(entry.id as String?)
-                        .contextMenu { rowMenu(entry) }
+                if vm.collections.isEmpty {
+                    Text("Group games into collections")
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkFaint)
+                        .selectionDisabled()
+                } else {
+                    ForEach(vm.collections) { col in
+                        navRow(col.name, systemImage: col.symbolName) {
+                            countLabel(col.gameIDs.filter { id in vm.library.contains(where: { $0.id == id }) }.count)
+                        }
+                        .tag(SidebarDestination.collection(col.id))
+                    }
                 }
             } header: {
-                HStack(spacing: DMSpacing.sm) {
-                    Text(headerText.uppercased())
-                        .font(DMFont.eyebrow)
-                        .tracking(0.7)
-                        .monospacedDigit()
+                HStack {
+                    Text("Collections")
                     Spacer(minLength: 0)
-                    sortMenu
+                    Button {
+                        vm.openCollectionsManager()
+                    } label: {
+                        Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .help("Manage Collections (⇧⌘C)")
+                    .accessibilityLabel("Manage Collections")
+                }
+            }
+
+            if !vm.library.isEmpty {
+                Section("Recent") {
+                    ForEach(recentGames) { entry in
+                        recentRow(entry)
+                            .tag(SidebarDestination.game(entry.id))
+                            .contextMenu { rowMenu(entry) }
+                    }
                 }
             }
         }
         .listStyle(.sidebar)
-        .searchable(text: $vm.searchText, placement: .sidebar, prompt: "Search games")
-        .searchFocused($searchFocused)
-        .onChange(of: vm.searchFocusRequest) {
-            searchFocused = true
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !vm.library.isEmpty {
-                VStack(spacing: 0) {
-                    filterStrip
-                    if !vm.collections.isEmpty {
-                        collectionsStrip
-                    }
-                    DMHairline()
-                }
-            }
-        }
-        .overlay { emptyOverlay }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
-    // MARK: Row menu
+    // MARK: Navigation
+
+    private func navigate(to dest: SidebarDestination) {
+        switch dest {
+        case .allGames: vm.selectLibraryHome()
+        case .favorites: vm.selectFavoritesView()
+        case .stores: vm.openStorefrontsHub()
+        case .store(let kind): vm.selectStorefrontFilter(kind)
+        case .collection(let id):
+            vm.showStorefrontsView = false
+            vm.showGalleryView = true
+            vm.activeStoreFilter = nil
+            vm.libraryFilter = .all
+            vm.activeCollectionID = id
+        case .game(let id):
+            vm.showStorefrontsView = false
+            vm.showGalleryView = false
+            vm.selectedID = id
+        }
+    }
+
+    // MARK: Rows
+
+    private func navRow<Trailing: View>(_ title: String, systemImage: String,
+                                        @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: DMSpacing.sm) {
+            Label(title, systemImage: systemImage)
+                .lineLimit(1)
+            Spacer(minLength: DMSpacing.xs)
+            trailing()
+        }
+    }
+
+    private func countLabel(_ count: Int) -> some View {
+        Text("\(count)")
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(DMColor.inkFaint)
+    }
+
+    private func storeRow(_ kind: StorefrontKind) -> some View {
+        let connected = vm.isStorefrontConnected(kind)
+        return HStack(spacing: DMSpacing.sm) {
+            Label(kind.displayName, systemImage: kind.symbolName)
+                .lineLimit(1)
+            Spacer(minLength: DMSpacing.xs)
+            if vm.activeStorefrontTask == kind {
+                ProgressView().controlSize(.mini)
+            } else if connected {
+                HStack(spacing: 5) {
+                    DMStatusDot(tone: .success)
+                    countLabel(vm.storeGameCount(kind))
+                }
+                .accessibilityLabel("Connected, \(vm.storeGameCount(kind)) games")
+            } else {
+                Text("Connect")
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkFaint)
+            }
+        }
+        .help(connected ? "Show your \(kind.displayName) games" : "Connect \(kind.displayName)")
+    }
+
+    private func recentRow(_ entry: GameLibraryEntry) -> some View {
+        HStack(spacing: DMSpacing.sm) {
+            GameArtworkView(entry: entry, style: .icon, size: 18)
+            Text(entry.title)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if vm.runningGameID == entry.id {
+                DMStatusDot(tone: .success)
+                    .help("Running")
+                    .accessibilityLabel("Running")
+            }
+        }
+    }
 
     @ViewBuilder
     private func rowMenu(_ entry: GameLibraryEntry) -> some View {
         Button("Play") { vm.play(entry) }
             .disabled(vm.isRunning || vm.runtimePaths == nil)
-        Button(entry.isFavorite ? "Remove from Favorites" : "Pin to Favorites") {
+        Button(entry.isFavorite ? "Remove from Favorites" : "Add to Favorites") {
             vm.toggleFavorite(entry)
         }
         Menu("Collections") {
@@ -82,13 +221,8 @@ struct LibrarySidebar: View {
             Button("Manage Collections…") { vm.openCollectionsManager() }
         }
         Divider()
-        Button("Inspect Launch Plan…") {
-            vm.selectedID = entry.id
-            vm.openLaunchPlan()
-        }
-        Button("Create Spotlight / Dock Shortcut") { vm.createGameShortcut(entry) }
+        Button("Create Dock Shortcut") { vm.createGameShortcut(entry) }
         Button("Show in Finder") { vm.revealInFinder(entry) }
-        Button("Re-inspect Executable") { vm.reinspect(entry) }
         Divider()
         Button("Remove from Library…", role: .destructive) {
             vm.selectedID = entry.id
@@ -96,147 +230,39 @@ struct LibrarySidebar: View {
         }
     }
 
-    // MARK: Header controls
+    // MARK: Footer
 
-    private var sortMenu: some View {
-        Menu {
-            Picker("Sort By", selection: $vm.librarySort) {
-                ForEach(LibrarySort.allCases) { sort in
-                    Label(sort.rawValue, systemImage: sort.systemImage).tag(sort)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 3) {
-                Text(vm.librarySort.rawValue)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
-            }
-            .font(.system(size: 10.5, weight: .medium))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Sort library: \(vm.librarySort.rawValue)")
-    }
-
-    /// Quick filter chips with live counts.
-    private var filterStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: DMSpacing.xs + 1) {
-                ForEach(LibraryFilter.allCases) { filter in
-                    FilterChip(title: filter.rawValue, count: vm.filterCount(filter), tint: filter.tint,
-                               isSelected: vm.libraryFilter == filter) {
-                        vm.libraryFilter = (vm.libraryFilter == filter && filter != .all) ? .all : filter
-                    }
-                    .help(filter.help)
-                }
-            }
-            .padding(.horizontal, DMSpacing.md)
-            .padding(.vertical, DMSpacing.sm - 2)
-        }
-    }
-
-    /// Collection filter pills (shown once the user has created a collection).
-    private var collectionsStrip: some View {
-        HStack(spacing: DMSpacing.xs) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: DMSpacing.xs + 1) {
-                    ForEach(vm.collections) { col in
-                        let isSelected = vm.activeCollectionID == col.id
-                        FilterChip(title: col.name, count: vm.collectionCount(col), tint: DMColor.accent,
-                                   isSelected: isSelected) {
-                            vm.activeCollectionID = isSelected ? nil : col.id
-                        }
-                        .help(isSelected ? "Clear collection filter “\(col.name)”" : "Filter library to collection “\(col.name)”")
-                    }
-                }
-                .padding(.leading, DMSpacing.md)
-                .padding(.vertical, 2)
-            }
-            Button {
-                vm.openCollectionsManager()
-            } label: {
-                Image(systemName: "folder.badge.plus").font(.system(size: 11))
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(DMColor.inkMuted)
-            .padding(.trailing, DMSpacing.md)
-            .help("Manage Game Collections (⇧⌘C)")
-        }
-        .padding(.bottom, DMSpacing.sm - 2)
-    }
-
-    // MARK: Empty & footer
-
-    @ViewBuilder
-    private var emptyOverlay: some View {
-        if vm.library.isEmpty {
-            VStack(spacing: DMSpacing.sm) {
-                if vm.isScanning {
-                    ProgressView().controlSize(.small)
-                    Text("Scanning…").font(.callout).foregroundStyle(DMColor.inkMuted)
-                } else {
-                    Image(systemName: "tray").font(.title2).foregroundStyle(DMColor.inkFaint)
-                    Text("No games yet").font(.callout).foregroundStyle(DMColor.inkMuted)
-                }
-            }
-        } else if vm.filteredLibrary.isEmpty {
-            VStack(spacing: DMSpacing.sm) {
-                Text(vm.filteredEmptyMessage)
-                    .font(.callout)
-                    .foregroundStyle(DMColor.inkMuted)
-                    .multilineTextAlignment(.center)
-                Button("Clear Filters") { vm.clearFilters() }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(DMColor.accent)
-                    .font(.callout)
-            }
-            .padding(.horizontal, DMSpacing.lg)
-        }
-    }
-
-    /// Single-row footer: compact labels that never wrap at the 250 pt minimum sidebar width.
+    /// Single-row footer that never wraps at the 250 pt minimum sidebar width.
     private var footer: some View {
         VStack(spacing: 0) {
             DMHairline()
-            HStack(spacing: DMSpacing.md) {
+            HStack(spacing: DMSpacing.sm) {
+                Button {
+                    vm.openStorefrontsHub()
+                } label: {
+                    Label("Connect Store", systemImage: "plus")
+                }
+                .help("Connect Steam, Epic Games, GOG and more")
+                Spacer(minLength: 0)
                 Button {
                     vm.scanLibrary()
                 } label: {
                     if vm.isScanning {
-                        HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Scanning") }
+                        ProgressView().controlSize(.mini)
                     } else {
-                        Label("Scan", systemImage: "arrow.clockwise")
+                        Image(systemName: "arrow.clockwise")
                     }
                 }
-                .fixedSize()
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
                 .disabled(vm.isScanning)
-                .help("Scan prefixes, Steam, GOG and Epic libraries and game folders (⌘R)")
-
-                Button {
-                    vm.openAddPanel()
-                } label: {
-                    Label("Add Game…", systemImage: "plus")
-                }
-                .fixedSize()
-                .help("Add a Windows .exe or scan a game folder (⌘O)")
-
-                Spacer(minLength: 0)
-
-                Button {
-                    vm.showRemoveConfirm = true
-                } label: {
-                    Image(systemName: "minus")
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .disabled(vm.selectedEntry == nil)
-                .help("Remove the selected game from the library")
-                .accessibilityLabel("Remove Selected Game")
+                .help("Sync games from your connected stores (⌘R)")
+                .accessibilityLabel("Sync Library")
             }
             .labelStyle(.titleAndIcon)
             .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
             .buttonStyle(.borderless)
             .foregroundStyle(DMColor.inkMuted)
             .padding(.horizontal, DMSpacing.md)
@@ -265,6 +291,8 @@ struct GameDetailView: View {
     @AppStorage(GameDetailTab.defaultsKey) private var tabRaw = GameDetailTab.play.rawValue
     @State private var driftItem: ExecutableDriftItem?
     @State private var verifying = false
+    @State private var showAdvanced = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var live: GameLibraryEntry { vm.library.first(where: { $0.id == entry.id }) ?? entry }
 
@@ -276,50 +304,122 @@ struct GameDetailView: View {
         let e = live
         ScrollView {
             VStack(alignment: .leading, spacing: DMSpacing.xl - 4) {
+                breadcrumb
                 if vm.runtimePaths == nil {
                     RuntimeSetupCard(vm: vm)
                 }
-                GameDetailHero(vm: vm, entry: e) {
-                    tab.wrappedValue = .environment
-                    verifyExecutable(e)
-                }
-                PeripheralStrip(monitor: peripherals, onControllers: { vm.showControllerSheet = true },
-                                gpuSummary: vm.gpuSummary)
-                HStack(spacing: DMSpacing.md) {
-                    Picker("Inspector", selection: tab) {
-                        ForEach(GameDetailTab.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    Spacer(minLength: DMSpacing.sm)
-                    Label("Saved automatically", systemImage: "checkmark.circle")
-                        .labelStyle(DMQuietLabelStyle())
-                        .font(DMFont.rowCaption)
-                        .foregroundStyle(DMColor.inkFaint)
-                        .lineLimit(1)
-                        .help("Per-game changes save to library.json as you make them")
-                }
-                .padding(.top, DMSpacing.xs)
-                Group {
-                    switch tab.wrappedValue {
-                    case .play:
-                        GamePlaySettingsTab(vm: vm, peripherals: peripherals, entry: e)
-                    case .environment:
-                        GameEnvironmentTab(vm: vm, entry: e, driftItem: driftItem, isVerifying: verifying) {
-                            verifyExecutable(e)
-                        }
-                    case .diagnostics:
-                        GameDiagnosticsTab(vm: vm, entry: e)
-                    }
-                }
+                GameDetailHero(vm: vm, entry: e)
+                GameQuickControlsCard(vm: vm, peripherals: peripherals, entry: e)
+                advancedDisclosure(e)
             }
             .padding(DMSpacing.xl)
             .frame(maxWidth: DMLayout.contentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .navigationTitle(e.title)
-        .navigationSubtitle(vm.gpuSummary)
+    }
+
+    private var breadcrumb: some View {
+        Button {
+            vm.showStorefrontsView = false
+            vm.showGalleryView = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
+                Text("Library")
+            }
+            .font(.system(size: 13, weight: .medium))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(DMColor.accent)
+        .help("Back to your library")
+        .keyboardShortcut("[", modifiers: .command)
+    }
+
+    // MARK: Advanced & Troubleshooting
+
+    private func advancedDisclosure(_ e: GameLibraryEntry) -> some View {
+        VStack(alignment: .leading, spacing: DMSpacing.lg) {
+            Button {
+                if reduceMotion {
+                    showAdvanced.toggle()
+                } else {
+                    withAnimation(.easeOut(duration: 0.18)) { showAdvanced.toggle() }
+                }
+            } label: {
+                DMCard(padding: DMSpacing.md + 2) {
+                    HStack(spacing: DMSpacing.md) {
+                        Image(systemName: "wrench.and.screwdriver")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(DMColor.inkMuted)
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Advanced & Troubleshooting")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(DMColor.ink)
+                            Text("Engine, graphics backend, Wine prefix, mods, launch plan & shader cache")
+                                .font(DMFont.rowCaption)
+                                .foregroundStyle(DMColor.inkMuted)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: DMSpacing.sm)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DMColor.inkFaint)
+                            .rotationEffect(.degrees(showAdvanced ? 90 : 0))
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .dmHoverLift()
+            .accessibilityLabel("Advanced and Troubleshooting")
+            .accessibilityValue(showAdvanced ? "Expanded" : "Collapsed")
+
+            if showAdvanced {
+                advancedContent(e)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private func advancedContent(_ e: GameLibraryEntry) -> some View {
+        VStack(alignment: .leading, spacing: DMSpacing.lg) {
+            HStack(spacing: DMSpacing.md) {
+                Picker("Inspector", selection: tab) {
+                    ForEach(GameDetailTab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer(minLength: DMSpacing.sm)
+                Button("Inspect Launch Plan…") {
+                    vm.selectedID = e.id
+                    vm.openLaunchPlan()
+                }
+                .buttonStyle(DMSecondaryButtonStyle())
+                .help("Dry-run the resolved launch: engine, environment, prefix and DLL overrides (⇧⌘I)")
+            }
+            switch tab.wrappedValue {
+            case .play:
+                GamePlaySettingsTab(vm: vm, peripherals: peripherals, entry: e)
+            case .environment:
+                GameEnvironmentTab(vm: vm, entry: e, driftItem: driftItem, isVerifying: verifying) {
+                    verifyExecutable(e)
+                }
+            case .diagnostics:
+                VStack(alignment: .leading, spacing: DMSpacing.xl) {
+                    PeripheralStrip(monitor: peripherals, onControllers: { vm.openControllers() },
+                                    gpuSummary: vm.gpuSummary)
+                    GameDiagnosticsTab(vm: vm, entry: e)
+                }
+            }
+            Label("Changes save automatically", systemImage: "checkmark.circle")
+                .labelStyle(DMQuietLabelStyle())
+                .font(DMFont.rowCaption)
+                .foregroundStyle(DMColor.inkFaint)
+        }
     }
 
     /// Read-only PE drift audit for this game, run off the main thread.
@@ -338,90 +438,5 @@ struct GameDetailView: View {
                 vm.statusMessage = "Verified \(e.title): \(item.status.rawValue). \(item.recommendation)"
             }
         }
-    }
-}
-
-// MARK: - Welcome / empty state
-
-struct WelcomeView: View {
-    @ObservedObject var vm: DirectMetalViewModel
-    @ObservedObject var peripherals: PeripheralMonitor
-
-    var body: some View {
-        let d = peripherals.display
-        ScrollView {
-            VStack(alignment: .leading, spacing: DMSpacing.xl) {
-                if vm.runtimePaths == nil {
-                    RuntimeSetupCard(vm: vm)
-                }
-                VStack(alignment: .leading, spacing: DMSpacing.md) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 64, height: 64)
-                        .accessibilityHidden(true)
-                    Text(vm.library.isEmpty ? "DIRECTX ON APPLE SILICON" : "\(vm.library.count) GAMES IN YOUR LIBRARY")
-                        .font(DMFont.eyebrow)
-                        .tracking(0.9)
-                        .foregroundStyle(DMColor.inkMuted)
-                        .padding(.top, DMSpacing.xs)
-                    Text(vm.library.isEmpty ? "Welcome to DirectMetal" : "Select a game")
-                        .font(.system(size: 30, weight: .bold))
-                    Text(vm.library.isEmpty
-                         ? "Run Windows DirectX 9, 10, 11 and 12 games natively on your Mac. Scan your Steam, GOG and Epic libraries, or add a game's .exe."
-                         : "Pick a game in the sidebar to tune its graphics, check its launch plan and play.")
-                        .font(.system(size: 14))
-                        .foregroundStyle(DMColor.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 480, alignment: .leading)
-                }
-                HStack(spacing: DMSpacing.sm) {
-                    Button {
-                        vm.scanLibrary()
-                    } label: {
-                        Label(vm.isScanning ? "Scanning…" : "Scan Library", systemImage: "arrow.clockwise")
-                    }
-                    .buttonStyle(DMPrimaryButtonStyle(large: true))
-                    .disabled(vm.isScanning)
-                    Button {
-                        vm.openAddPanel()
-                    } label: {
-                        Label("Add Windows .exe…", systemImage: "plus")
-                    }
-                    .buttonStyle(DMSecondaryButtonStyle(large: true))
-                    Button("Browse \(GameProfileRegistry.shared.profiles.count) Profiles") {
-                        vm.openProfileBrowser()
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(DMColor.accent)
-                    .padding(.leading, DMSpacing.xs)
-                }
-                DMSection("This Mac", systemImage: "laptopcomputer") {
-                    DMCard(padding: 0) {
-                        VStack(spacing: 0) {
-                            DMKeyValueRow("Graphics", vm.gpuSummary)
-                            DMKeyValueRow("Display", d.resolutionLabel)
-                            DMKeyValueRow("Refresh", d.refreshLabel)
-                            DMKeyValueRow("HDR", d.hdrLabel)
-                            DMKeyValueRow("Controller", peripherals.controllers.first?.summary ?? "None connected",
-                                          showsDivider: false)
-                        }
-                        .padding(.horizontal, DMSpacing.lg)
-                        .padding(.vertical, DMSpacing.xs)
-                    }
-                }
-                .frame(maxWidth: 520)
-                Label("Drop a Windows .exe or a game folder anywhere on this window to add it.", systemImage: "arrow.down.doc")
-                    .labelStyle(DMQuietLabelStyle())
-                    .font(DMFont.rowCaption)
-                    .foregroundStyle(DMColor.inkFaint)
-            }
-            .padding(DMSpacing.xxl + 8)
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
-        .onAppear { peripherals.refresh() }
-        .navigationTitle("DirectMetal")
     }
 }

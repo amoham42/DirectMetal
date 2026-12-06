@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Root launcher window: sidebar + detail split view, grouped toolbar, status bar, drop target and sheets.
+// Root launcher window: consumer sidebar + Library / Stores / Game Page detail, calm toolbar (Library | Stores,
+// Quick Launch, one Tools menu), status bar, drop target and sheets.
 // View model: DirectMetalGUI.swift · Design system: DirectMetalTheme.swift
 
 // MARK: - Root view
@@ -18,63 +19,47 @@ struct DirectMetalContentView: View {
                 LibrarySidebar(vm: vm)
                     .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 400)
             } detail: {
-                if vm.showGalleryView {
+                if vm.showStorefrontsView {
+                    StorefrontHubView(vm: vm)
+                } else if vm.showGalleryView {
                     GamePosterGridView(vm: vm) { picked in
                         vm.selectedID = picked.id
                         vm.showGalleryView = false
+                        vm.showStorefrontsView = false
                     }
                 } else if let entry = vm.selectedEntry {
                     GameDetailView(vm: vm, peripherals: peripherals, entry: entry)
                         .id(entry.id)
                 } else {
-                    WelcomeView(vm: vm, peripherals: peripherals)
+                    StorefrontHubView(vm: vm)
                 }
             }
             .toolbar {
                 ToolbarItem(placement: .navigation) {
-                    Picker("View", selection: $vm.showGalleryView) {
-                        Label("Inspector", systemImage: "sidebar.left").tag(false)
-                        Label("Gallery", systemImage: "square.grid.2x2").tag(true)
+                    Picker("Section", selection: sectionBinding) {
+                        Text("Library").tag(LauncherSection.library)
+                        Text("Stores").tag(LauncherSection.stores)
                     }
                     .pickerStyle(.segmented)
-                    .labelStyle(.iconOnly)
                     .labelsHidden()
                     .fixedSize()
-                    .help("Switch between Detail Inspector (⌘1) and Poster Gallery (⌘2)")
+                    .help("Switch between your Library (⌘1) and Stores (⌘3)")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         vm.openCommandPalette()
                     } label: {
-                        Label("Command Palette", systemImage: "command")
+                        Label("Quick Launch", systemImage: "magnifyingglass")
                     }
-                    .help("Quick-Launch Command Palette (⌘K)")
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    ControlGroup {
-                        Button {
-                            vm.showPrefixManagerSheet = true
-                        } label: {
-                            Label("Prefixes", systemImage: "externaldrive")
-                        }
-                        .help("Prefixes: inspect, reset, or delete APFS copy-on-write prefixes (⇧⌘P)")
-                        Button {
-                            vm.showSystemHealthSheet = true
-                        } label: {
-                            Label("Health", systemImage: "stethoscope")
-                        }
-                        .help("Health: system diagnostics and shader cache maintenance (⌘D)")
-                        Button {
-                            vm.showControllerSheet = true
-                        } label: {
-                            Label("Controllers", systemImage: "gamecontroller")
-                        }
-                        .help("Controllers: remapping, dead zones, haptics and live input tester")
-                    }
-                    .labelStyle(.iconOnly)
+                    .help("Quick Launch: find and play any game (⌘K)")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    UpdateToolbarButton(vm: vm)
+                    toolsMenu
+                }
+                if vm.updateChecking || vm.dualStatus?.anyUpdateAvailable == true {
+                    ToolbarItem(placement: .primaryAction) {
+                        UpdateToolbarButton(vm: vm)
+                    }
                 }
             }
             Divider()
@@ -150,6 +135,45 @@ struct DirectMetalContentView: View {
         } message: {
             Text("The game files, prefix and shader cache stay on disk. Auto-scan will not re-add it.")
         }
+    }
+
+    // MARK: Toolbar
+
+    private enum LauncherSection: Hashable { case library, stores }
+
+    private var sectionBinding: Binding<LauncherSection> {
+        Binding(
+            get: { vm.showStorefrontsView ? .stores : .library },
+            set: { section in
+                switch section {
+                case .stores:
+                    vm.openStorefrontsHub()
+                case .library:
+                    vm.showStorefrontsView = false
+                    vm.showGalleryView = true
+                }
+            }
+        )
+    }
+
+    /// One tidy menu for every power-user tool, instead of a wall of toolbar icons.
+    private var toolsMenu: some View {
+        Menu {
+            Button { vm.openControllers() } label: { Label("Controllers…", systemImage: "gamecontroller") }
+            Button { vm.openSystemHealth() } label: { Label("System Health…", systemImage: "stethoscope") }
+            Button { vm.openPrefixManager() } label: { Label("Manage Prefixes…", systemImage: "externaldrive") }
+            Button { vm.openProfileBrowser() } label: {
+                Label("Game Profiles (\(GameProfileRegistry.shared.profiles.count))…", systemImage: "person.2")
+            }
+            Button { vm.openCollectionsManager() } label: { Label("Collections…", systemImage: "folder") }
+            Divider()
+            Button { vm.openUpdates() } label: { Label("Check for Updates…", systemImage: "arrow.down.circle") }
+            Divider()
+            Button { vm.openAddPanel() } label: { Label("Add Local .exe…", systemImage: "plus") }
+        } label: {
+            Label("Tools", systemImage: "wrench.and.screwdriver")
+        }
+        .help("Controllers, system health, prefixes, profiles and more")
     }
 }
 

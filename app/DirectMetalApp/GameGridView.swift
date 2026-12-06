@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-// Editorial poster gallery for the DirectMetal library. Cards share the design system in
-// DirectMetalTheme.swift and the artwork loader / metadata helpers in LauncherComponents.swift.
+// Default visual library shelf: section header with search & sort, a storefront quick-connect strip, and
+// consumer poster cards (title + store + playtime only). Design system: DirectMetalTheme.swift ·
+// artwork loader: LauncherComponents.swift · stores: StorefrontHubView.swift
 
 // MARK: - Empty-state text (pure, unit-tested)
 
@@ -39,11 +40,14 @@ extension DirectMetalViewModel {
     }
 }
 
-// MARK: - Poster gallery grid
+// MARK: - Library shelf (default screen)
 
 struct GamePosterGridView: View {
     @ObservedObject var vm: DirectMetalViewModel
     let onSelect: (GameLibraryEntry) -> Void
+
+    @AppStorage("DirectMetal.hideStoreQuickConnect") private var hideQuickConnect = false
+    @FocusState private var searchFocused: Bool
 
     private static let gridColumns: [GridItem] = [
         GridItem(.adaptive(minimum: 220, maximum: 290), spacing: DMSpacing.lg),
@@ -54,98 +58,180 @@ struct GamePosterGridView: View {
         self.onSelect = onSelect
     }
 
-    private var hasActiveFilters: Bool { vm.hasActiveLibraryFilters }
+    /// Section title: active collection, store, Favorites, a power-user filter, or All Games.
+    private var sectionTitle: String {
+        if let col = vm.activeCollection { return col.name }
+        if let store = vm.activeStoreFilter { return store.displayName }
+        switch vm.libraryFilter {
+        case .all: return "All Games"
+        case .favorites: return "Favorites"
+        default: return "\(vm.libraryFilter.rawValue) Games"
+        }
+    }
 
-    private var filteredEmptyMessage: String { vm.filteredEmptyMessage }
+    private var showQuickConnect: Bool {
+        !hideQuickConnect && vm.activeStoreFilter == nil && vm.connectedPrimaryStoreCount < 2
+    }
 
     var body: some View {
-        let entries = vm.filteredLibrary
         Group {
-            if entries.isEmpty {
-                emptyState
+            if vm.library.isEmpty && !vm.isFiltering {
+                StorefrontHubView(vm: vm)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DMSpacing.md) {
-                        DMSectionHeader(title: hasActiveFilters ? "Showing \(entries.count) of \(vm.library.count)" : "Library · \(entries.count)",
-                                        systemImage: "square.grid.2x2") {
-                            if hasActiveFilters {
-                                Button("Clear Filters") { vm.clearFilters() }
-                                    .buttonStyle(.borderless)
-                                    .foregroundStyle(DMColor.accent)
-                            }
-                        }
-                        LazyVGrid(columns: Self.gridColumns, spacing: DMSpacing.lg + 2) {
-                            ForEach(entries) { entry in
-                                GamePosterCard(vm: vm, entry: entry, onSelect: onSelect)
-                            }
-                        }
-                    }
-                    .padding(DMSpacing.xl)
-                }
+                shelf
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Library")
     }
 
-    @ViewBuilder
-    private var emptyState: some View {
-        VStack(spacing: DMSpacing.md) {
-            if vm.library.isEmpty {
-                if vm.isScanning {
-                    ProgressView().controlSize(.regular)
-                    Text("Scanning your library…")
-                        .font(.headline)
-                        .foregroundStyle(DMColor.inkMuted)
+    private var shelf: some View {
+        let entries = vm.filteredLibrary
+        return ScrollView {
+            VStack(alignment: .leading, spacing: DMSpacing.lg) {
+                headerBar(count: entries.count)
+                if showQuickConnect {
+                    StorefrontQuickConnectStrip(vm: vm) { hideQuickConnect = true }
+                }
+                if entries.isEmpty {
+                    filteredEmptyState
                 } else {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 34, weight: .light))
-                        .foregroundStyle(DMColor.inkFaint)
-                    Text("No games yet")
-                        .font(.title3.weight(.semibold))
-                    Text("Scan your prefixes and Steam libraries, or drop a Windows .exe anywhere on the window.")
-                        .font(.callout)
-                        .foregroundStyle(DMColor.inkMuted)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 360)
-                    HStack(spacing: DMSpacing.sm) {
-                        Button {
-                            vm.scanLibrary()
-                        } label: {
-                            Label("Scan Library", systemImage: "arrow.clockwise")
+                    LazyVGrid(columns: Self.gridColumns, spacing: DMSpacing.lg + 2) {
+                        ForEach(entries) { entry in
+                            GamePosterCard(vm: vm, entry: entry, onSelect: onSelect)
                         }
-                        .buttonStyle(DMPrimaryButtonStyle(large: true))
-                        .disabled(vm.isScanning)
-                        Button {
-                            vm.openAddPanel()
-                        } label: {
-                            Label("Add Windows .exe…", systemImage: "plus")
-                        }
-                        .buttonStyle(DMSecondaryButtonStyle(large: true))
                     }
-                    .padding(.top, DMSpacing.xs)
+                }
+            }
+            .padding(DMSpacing.xl)
+        }
+        .navigationTitle(sectionTitle)
+        .onAppear { consumeSearchFocusRequest() }
+        .onChange(of: vm.searchFocusRequest) { consumeSearchFocusRequest() }
+    }
+
+    private func consumeSearchFocusRequest() {
+        guard vm.searchFocusPending else { return }
+        vm.searchFocusPending = false
+        searchFocused = true
+    }
+
+    // MARK: Header bar
+
+    private func headerBar(count: Int) -> some View {
+        HStack(alignment: .center, spacing: DMSpacing.md) {
+            HStack(alignment: .firstTextBaseline, spacing: DMSpacing.sm) {
+                Text(sectionTitle)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(DMColor.ink)
+                    .lineLimit(1)
+                Text("\(count)")
+                    .font(.system(size: 13, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(DMColor.inkFaint)
+            }
+            Spacer(minLength: DMSpacing.sm)
+            if let store = vm.activeStoreFilter, vm.storefrontStatuses[store]?.canOpenClient == true {
+                Button("Open \(store.shortName)") { vm.openStorefront(store) }
+                    .buttonStyle(DMSecondaryButtonStyle())
+                    .disabled(vm.activeStorefrontTask != nil || vm.runtimePaths == nil)
+                    .help("Open \(store.displayName) to install more games")
+            }
+            searchField
+            sortMenu
+        }
+    }
+
+    private var searchField: some View {
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm + 1, style: .continuous)
+        return HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(DMColor.inkFaint)
+            TextField("Search games", text: $vm.searchText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .focused($searchFocused)
+                .onExitCommand { vm.searchText = ""; searchFocused = false }
+            if !vm.searchText.isEmpty {
+                Button {
+                    vm.searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(DMColor.inkFaint)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, DMSpacing.sm)
+        .frame(width: 190, height: 26)
+        .background(DMColor.surface, in: shape)
+        .overlay(shape.strokeBorder(searchFocused ? DMColor.accent.opacity(0.6) : DMColor.hairline, lineWidth: 1))
+        .help("Search your library (⌘F)")
+    }
+
+    private static func sortLabel(_ sort: LibrarySort) -> String {
+        sort == .title ? "Name" : sort.rawValue
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort By", selection: $vm.librarySort) {
+                ForEach(LibrarySort.allCases) { sort in
+                    Label(Self.sortLabel(sort), systemImage: sort.systemImage).tag(sort)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold))
+                Text(Self.sortLabel(vm.librarySort))
+            }
+            .font(.system(size: 12, weight: .medium))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(DMColor.inkMuted)
+        .help("Sort: \(Self.sortLabel(vm.librarySort))")
+    }
+
+    // MARK: Empty (filtered)
+
+    private var filteredEmptyState: some View {
+        VStack(spacing: DMSpacing.md) {
+            if let store = vm.activeStoreFilter, vm.searchText.isEmpty {
+                StorefrontIcon(kind: store, size: 44)
+                Text("No \(store.displayName) games yet")
+                    .font(.headline)
+                Text("Install games in \(store.displayName), then sync. They appear here ready to play.")
+                    .font(.callout)
+                    .foregroundStyle(DMColor.inkMuted)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
+                HStack(spacing: DMSpacing.sm) {
+                    if vm.storefrontStatuses[store]?.canOpenClient == true {
+                        Button("Open \(store.shortName)") { vm.openStorefront(store) }
+                            .buttonStyle(DMPrimaryButtonStyle(large: true))
+                    }
+                    Button("Sync") { vm.scanLibrary() }
+                        .buttonStyle(DMSecondaryButtonStyle(large: true))
+                        .disabled(vm.isScanning)
                 }
             } else {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                    .font(.system(size: 32, weight: .light))
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 28, weight: .light))
                     .foregroundStyle(DMColor.inkFaint)
-                Text(filteredEmptyMessage)
+                Text(vm.filteredEmptyMessage)
                     .font(.headline)
                     .foregroundStyle(DMColor.inkMuted)
                     .multilineTextAlignment(.center)
-                if hasActiveFilters {
-                    Button {
-                        vm.clearFilters()
-                    } label: {
-                        Label("Clear Filters", systemImage: "xmark")
-                    }
+                Button("Show All Games") { vm.clearFilters(); vm.selectLibraryHome() }
                     .buttonStyle(DMSecondaryButtonStyle(large: true))
-                    .padding(.top, DMSpacing.xxs)
-                }
             }
         }
         .padding(DMSpacing.xxl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -168,6 +254,13 @@ struct GamePosterCard: View {
         if isRunning { return "\(entry.title) is currently running" }
         if vm.isRunning { return "Another game is currently running" }
         return "Play \(entry.title)"
+    }
+
+    /// Human subtitle: storefront + playtime (or "Ready to play"). No API / architecture jargon.
+    private var subtitle: String {
+        let play = LauncherStyle.playtimeText(entry.totalPlaySeconds) ?? "Ready to play"
+        guard let store = StorefrontKind(storeSource: entry.storeSource) else { return play }
+        return "\(store.cardLabel) · \(play)"
     }
 
     private var metadataHelpText: String {
@@ -196,16 +289,10 @@ struct GamePosterCard: View {
                     .foregroundStyle(DMColor.ink)
                     .lineLimit(1)
                     .help(entry.title)
-                HStack(spacing: DMSpacing.sm) {
-                    Text(LauncherStyle.compactMetadata(for: entry, includeAPI: true))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    if entry.launchUpscaleMode != nil || !entry.detectedUpscalers.isEmpty {
-                        Text("MetalFX").foregroundStyle(DMColor.accent)
-                    }
-                }
-                .font(.system(size: 11))
+                Text(subtitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .font(.system(size: 11))
                 .monospacedDigit()
                 .foregroundStyle(DMColor.inkMuted)
                 .help(metadataHelpText)
@@ -216,8 +303,8 @@ struct GamePosterCard: View {
         .background(DMColor.surface)
         .clipShape(shape)
         .overlay(
-            shape.strokeBorder(isSelected ? DMColor.accent : (isHovering ? DMColor.hairlineStrong : DMColor.hairline),
-                               lineWidth: isSelected ? 2 : 1)
+            shape.strokeBorder(isHovering ? DMColor.hairlineStrong : (isSelected ? DMColor.accent.opacity(0.55) : DMColor.hairline),
+                               lineWidth: 1)
                 .allowsHitTesting(false)
         )
         .shadow(color: .black.opacity(isHovering ? 0.16 : 0.04), radius: isHovering ? 12 : 3, y: isHovering ? 5 : 1)
@@ -226,17 +313,15 @@ struct GamePosterCard: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isSelected)
         .contentShape(shape)
         .onHover { isHovering = $0 }
-        .onTapGesture(count: 2) {
+        .onTapGesture {
             vm.selectedID = entry.id
             onSelect(entry)
-        }
-        .onTapGesture(count: 1) {
-            vm.selectedID = entry.id
         }
         .contextMenu { contextMenu }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(entry.title)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint("Opens the game page")
+        .accessibilityAddTraits(.isButton)
     }
 
     // MARK: Overlays
@@ -250,7 +335,7 @@ struct GamePosterCard: View {
 
     @ViewBuilder
     private var quickPlay: some View {
-        if (isHovering || isSelected) && !isRunning {
+        if isHovering && !isRunning {
             Button {
                 vm.play(entry)
             } label: {
@@ -280,8 +365,8 @@ struct GamePosterCard: View {
             }
             .buttonStyle(.plain)
             .padding(DMSpacing.sm)
-            .help(entry.isFavorite ? "Remove from Favorites" : "Pin to Favorites")
-            .accessibilityLabel(entry.isFavorite ? "Remove \(entry.title) from Favorites" : "Pin \(entry.title) to Favorites")
+            .help(entry.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+            .accessibilityLabel(entry.isFavorite ? "Remove \(entry.title) from Favorites" : "Add \(entry.title) to Favorites")
             .transition(.opacity)
         }
     }
@@ -312,15 +397,14 @@ struct GamePosterCard: View {
         Button {
             vm.selectedID = entry.id
             onSelect(entry)
-        } label: { Label("Configure…", systemImage: "slider.horizontal.3") }
+        } label: { Label("Open Game Page", systemImage: "rectangle.portrait.and.arrow.right") }
         Button { vm.toggleFavorite(entry) } label: {
-            Label(entry.isFavorite ? "Remove from Favorites" : "Pin to Favorites",
+            Label(entry.isFavorite ? "Remove from Favorites" : "Add to Favorites",
                   systemImage: entry.isFavorite ? "star.slash" : "star")
         }
         Divider()
-        Button { vm.createGameShortcut(entry) } label: { Label("Create Shortcut", systemImage: "arrow.up.forward.app") }
+        Button { vm.createGameShortcut(entry) } label: { Label("Create Dock Shortcut", systemImage: "arrow.up.forward.app") }
         Button { vm.revealInFinder(entry) } label: { Label("Reveal in Finder", systemImage: "folder") }
-        Button { vm.reinspect(entry) } label: { Label("Re-inspect PE", systemImage: "doc.viewfinder") }
         Divider()
         Button(role: .destructive) {
             vm.selectedID = entry.id
