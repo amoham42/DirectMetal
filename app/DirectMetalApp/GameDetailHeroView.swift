@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Apple Games full-bleed Game Detail Hero: bleeds edge-to-edge under the floating Liquid Glass
-// Back button & tab bar, displaying the real game squircle icon, bold title, status badge,
-// Play CTA and circular glass Favorite / More controls.
+// Minimal Game Detail Hero: real squircle game icon, title, playtime (only if played), Play CTA,
+// favorite star and overflow menu. Zero redundant eyebrows or status pills.
 
 struct GameDetailHero: View {
     @ObservedObject var vm: DirectMetalViewModel
@@ -14,35 +13,33 @@ struct GameDetailHero: View {
 
     private var isRunningThis: Bool { vm.runningGameID == entry.id }
 
+    private var realMetadata: String? {
+        var parts: [String] = []
+        if let store = StorefrontKind(storeSource: entry.storeSource)?.cardLabel { parts.append(store) }
+        if let pt = LauncherStyle.playtimeText(entry.totalPlaySeconds) { parts.append(pt) }
+        if entry.lastPlayedUtc != nil { parts.append(LauncherStyle.lastPlayedText(entry.lastPlayedUtc)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         let e = entry
         ZStack(alignment: .bottomLeading) {
             CinematicGameBackdrop(entry: e, isHero: true)
 
-            HStack(alignment: .bottom, spacing: 22) {
-                GameArtworkView(entry: e, style: .icon, size: 84)
-                    .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
+            HStack(alignment: .bottom, spacing: 20) {
+                GameArtworkView(entry: e, style: .icon, size: 80)
+                    .shadow(color: .black.opacity(0.22), radius: 12, y: 5)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(storeEyebrow(e))
-                        .font(DMFont.eyebrow)
-                        .tracking(1.0)
-                        .foregroundStyle(DMColor.inkMuted)
+                VStack(alignment: .leading, spacing: 6) {
                     Text(e.title)
                         .font(DMFont.heroTitle)
                         .foregroundStyle(DMColor.ink)
                         .lineLimit(2)
                         .textSelection(.enabled)
-                    HStack(spacing: 10) {
-                        statusBadge(e)
-                        if let pt = LauncherStyle.playtimeText(e.totalPlaySeconds) {
-                            Text(pt).font(.system(size: 12.5, weight: .medium)).foregroundStyle(DMColor.inkMuted)
-                        }
-                        if e.lastPlayedUtc != nil {
-                            Text("· \(LauncherStyle.lastPlayedText(e.lastPlayedUtc))")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(DMColor.inkMuted)
-                        }
+                    if let meta = realMetadata {
+                        Text(meta)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(DMColor.inkMuted)
                     }
                     actionRow(e)
                         .padding(.top, 6)
@@ -54,37 +51,13 @@ struct GameDetailHero: View {
             .frame(maxWidth: DMLayout.contentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .frame(height: 300)
+        .frame(height: 276)
         .frame(maxWidth: .infinity)
         .alert("Rename Game", isPresented: $showRename) {
             TextField("Title", text: $renameDraft)
             Button("Rename") { commitRename() }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Changes the display name only. Files and settings stay as they are.")
         }
-    }
-
-    private func storeEyebrow(_ e: GameLibraryEntry) -> String {
-        if let kind = StorefrontKind(storeSource: e.storeSource) {
-            return kind.displayName.uppercased()
-        }
-        return "LOCAL GAME"
-    }
-
-    private func statusBadge(_ e: GameLibraryEntry) -> some View {
-        let hasProfile = e.profileID != nil
-        let label = isRunningThis ? "Now Playing" : (hasProfile ? "Optimized for Apple Silicon" : "Ready to Play")
-        return HStack(spacing: 6) {
-            DMStatusDot(tone: .success, size: 6.5, pulsing: isRunningThis)
-            Text(label)
-                .font(DMFont.pill)
-                .foregroundStyle(DMPastel.mint.ink)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(DMPastel.mint.fill, in: Capsule(style: .continuous))
-        .overlay(Capsule(style: .continuous).strokeBorder(DMPastel.mint.border, lineWidth: 1))
     }
 
     private func actionRow(_ e: GameLibraryEntry) -> some View {
@@ -98,11 +71,11 @@ struct GameDetailHero: View {
                     }
                     Text(isRunningThis ? "Playing…" : "Play")
                 }
-                .frame(minWidth: 96)
+                .frame(minWidth: 92)
             }
             .buttonStyle(DMPrimaryButtonStyle(large: true))
             .disabled(vm.isRunning || vm.runtimePaths == nil)
-            .help(isRunningThis ? "\(e.title) is running" : "Play \(e.title) (⌘↩)")
+            .help("Play \(e.title) (⌘↩)")
 
             Button { vm.toggleFavorite(e) } label: {
                 Image(systemName: e.isFavorite ? "star.fill" : "star")
@@ -132,26 +105,7 @@ struct GameDetailHero: View {
                 vm.openSaveBackups()
             } label: { Label("Back Up Saves…", systemImage: "externaldrive.badge.checkmark") }
             Button { vm.createGameShortcut(e) } label: { Label("Create Dock Shortcut", systemImage: "arrow.up.forward.app") }
-            Menu("Add to Collection") {
-                if vm.collections.isEmpty {
-                    Text("No collections yet")
-                } else {
-                    ForEach(vm.collections) { col in
-                        let isMember = col.gameIDs.contains(e.id)
-                        Button { vm.toggleGame(e, inCollection: col.id) } label: {
-                            Label(col.name, systemImage: isMember ? "checkmark.circle.fill" : col.symbolName)
-                        }
-                    }
-                }
-                Divider()
-                Button("Manage Collections…") { vm.openCollectionsManager() }
-            }
             Button { vm.revealInFinder(e) } label: { Label("Reveal in Finder", systemImage: "folder") }
-            Divider()
-            Button {
-                vm.selectedID = e.id
-                vm.openLaunchPlan()
-            } label: { Label("Inspect Launch Plan…", systemImage: "list.bullet.rectangle") }
             Divider()
             Button(role: .destructive) {
                 vm.selectedID = e.id
@@ -181,7 +135,6 @@ struct GameDetailHero: View {
     }
 }
 
-/// Icon + title with a tight, quiet icon (used for metadata rows and hints).
 struct DMQuietLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {

@@ -118,22 +118,15 @@ struct StorefrontHubView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 18) {
-            TrazoStickerBadge(sticker: .gameRewardChest, pastel: .lavender, size: 64)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(vm.connectedStoreCount > 0
-                     ? "\(vm.connectedStoreCount) STORE\(vm.connectedStoreCount == 1 ? "" : "S") CONNECTED"
-                     : "PC GAME STORES ON MAC")
-                    .font(DMFont.eyebrow)
-                    .tracking(1.0)
-                    .foregroundStyle(DMPastel.blush.ink)
-                Text("Connect Your Game Stores")
+        HStack(alignment: .center, spacing: 14) {
+            TrazoStickerBadge(sticker: .gameRewardChest, size: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Game Stores")
                     .font(DMFont.pageTitle)
                     .foregroundStyle(DMColor.ink)
-                Text("Sign in once. Games you install appear in Home and Library automatically — no manual setup.")
-                    .font(.system(size: 14, design: .rounded))
+                Text("Connect once. Installed games appear automatically.")
+                    .font(.system(size: 13.5))
                     .foregroundStyle(DMColor.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

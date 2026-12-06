@@ -2,63 +2,59 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Root DirectMetal window modeled directly after Apple's macOS Tahoe Games.app:
-// - Full-bleed pastel canvas (NO left sidebar split view, NO bottom status bar)
-// - Floating centered Liquid Glass pill tab bar (Home · Library · Stores)
-// - Contextual top-left circular Back glass button on Game Detail pages
-// - Expandable top-right Search glass pill + Tools menu circle
-// - Floating bottom-center Glass Toast / Now Playing / Controller HUD
+// Single-screen DirectMetal window (no tabs, no sidebar, no bottom status bar):
+// - Default screen: clean pastel Games grid
+// - Clicking a game pushes its calm Game Page (< Back returns to Games)
+// - Clicking "Stores" in the top-right opens the pastel Storefronts Sheet (Steam, Epic, GOG, etc.)
 
 struct DirectMetalContentView: View {
     @StateObject private var vm = DirectMetalViewModel()
     @StateObject private var peripherals = PeripheralMonitor()
-    @State private var selectedTab: AppleGamesTab = .home
     @State private var isDropTargeted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isShowingGameDetail: Bool {
-        !vm.showStorefrontsView && !vm.showGalleryView && vm.selectedEntry != nil
+        !vm.showGalleryView && vm.selectedEntry != nil
     }
 
     private var activeScreenKey: String {
-        if vm.showStorefrontsView { return "stores" }
         if isShowingGameDetail, let id = vm.selectedID { return "game-\(id)" }
-        return "tab-\(selectedTab.rawValue)"
+        return "library"
     }
 
     var body: some View {
         ZStack {
-            // Dreamy pastel ambient canvas (adapts gracefully to Light & Dark macOS appearances)
             DMPastelCanvasBackdrop()
 
-            // Main full-bleed page router
-            pageContent
-                .id(activeScreenKey)
-                .transition(DMMotion.screenTransition(reduceMotion: reduceMotion))
-                .animation(reduceMotion ? nil : DMMotion.smooth, value: activeScreenKey)
+            Group {
+                if isShowingGameDetail, let entry = vm.selectedEntry {
+                    GameDetailView(vm: vm, peripherals: peripherals, entry: entry, onBack: popBackToLibrary)
+                } else {
+                    GamePosterGridView(vm: vm, onSelect: openGamePage)
+                }
+            }
+            .id(activeScreenKey)
+            .transition(DMMotion.screenTransition(reduceMotion: reduceMotion))
+            .animation(reduceMotion ? nil : DMMotion.smooth, value: activeScreenKey)
         }
-        // Floating top Apple Games Liquid Glass chrome
         .overlay(alignment: .top) {
             AppleGamesTopChrome(
                 vm: vm,
-                selectedTab: $selectedTab,
                 isShowingGameDetail: isShowingGameDetail,
-                onBack: popBackFromGame
+                onBack: popBackToLibrary,
+                onOpenStores: { vm.showStorefrontsView = true }
             )
         }
-        // Floating bottom-center Glass Toast / Now Playing / Controller HUD
         .overlay(alignment: .bottom) {
             AppleGamesBottomHUD(vm: vm, peripherals: peripherals)
         }
-        // Drag-and-drop overlay
         .overlay {
             if isDropTargeted {
-                LauncherDropOverlay()
-                    .transition(.opacity)
+                LauncherDropOverlay().transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : DMMotion.snappy, value: isDropTargeted)
-        .frame(minWidth: 960, minHeight: 620)
+        .frame(minWidth: 920, minHeight: 600)
         .focusedSceneObject(vm)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             vm.handleDrop(providers)
@@ -66,11 +62,11 @@ struct DirectMetalContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             vm.quietSyncLibrary()
         }
-        .onChange(of: vm.showStorefrontsView) {
-            if vm.showStorefrontsView {
-                selectedTab = .stores
-            } else if selectedTab == .stores {
-                selectedTab = .library
+        .sheet(isPresented: $vm.showStorefrontsView) {
+            StoresModalSheet(vm: vm) { storeKind in
+                vm.showStorefrontsView = false
+                vm.showGalleryView = true
+                vm.activeStoreFilter = storeKind
             }
         }
         .sheet(isPresented: $vm.showImportSheet) { CacheImportSheet(vm: vm) }
@@ -102,61 +98,49 @@ struct DirectMetalContentView: View {
             Button("Remove", role: .destructive) { vm.removeSelected() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The game files, prefix and shader cache stay on disk. Auto-scan will not re-add it.")
-        }
-    }
-
-    @ViewBuilder
-    private var pageContent: some View {
-        if vm.showStorefrontsView || selectedTab == .stores {
-            StorefrontHubView(vm: vm) { storeKind in
-                vm.showStorefrontsView = false
-                vm.showGalleryView = true
-                vm.activeStoreFilter = storeKind
-                selectedTab = .library
-            }
-        } else if isShowingGameDetail, let entry = vm.selectedEntry {
-            GameDetailView(vm: vm, peripherals: peripherals, entry: entry, onBack: popBackFromGame)
-        } else if selectedTab == .home {
-            HomeDashboardView(
-                vm: vm,
-                onOpenGame: openGamePage,
-                onOpenLibrary: {
-                    withAnimation(reduceMotion ? nil : DMMotion.snappy) {
-                        vm.showStorefrontsView = false
-                        vm.showGalleryView = true
-                        selectedTab = .library
-                    }
-                },
-                onOpenStores: {
-                    withAnimation(reduceMotion ? nil : DMMotion.snappy) {
-                        selectedTab = .stores
-                        vm.openStorefrontsHub()
-                    }
-                }
-            )
-        } else {
-            GamePosterGridView(vm: vm, onSelect: openGamePage)
+            Text("The game files, prefix and shader cache stay on disk.")
         }
     }
 
     private func openGamePage(_ entry: GameLibraryEntry) {
         withAnimation(reduceMotion ? nil : DMMotion.smooth) {
             vm.selectedID = entry.id
-            vm.showStorefrontsView = false
             vm.showGalleryView = false
         }
     }
 
-    private func popBackFromGame() {
+    private func popBackToLibrary() {
         withAnimation(reduceMotion ? nil : DMMotion.smooth) {
-            vm.showStorefrontsView = false
             vm.showGalleryView = true
         }
     }
 }
 
-// MARK: - Drop target overlay
+/// Clean pastel sheet opened by the top-right "Stores" pill so there's only one main screen.
+private struct StoresModalSheet: View {
+    @ObservedObject var vm: DirectMetalViewModel
+    let onSelectStoreGames: (StorefrontKind) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            DMPastelCanvasBackdrop()
+            StorefrontHubView(vm: vm, onSelectStoreGames: onSelectStoreGames)
+                .padding(.top, -DMLayout.topChromeHeight + 12)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(DMColor.inkMuted)
+                    .frame(width: 28, height: 28)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(DMColor.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(16)
+        }
+        .frame(width: 820, height: 580)
+    }
+}
 
 struct LauncherDropOverlay: View {
     var body: some View {
@@ -167,12 +151,9 @@ struct LauncherDropOverlay: View {
                 .padding(DMSpacing.lg)
             VStack(spacing: DMSpacing.md) {
                 TrazoStickerBadge(sticker: .gameCoin, pastel: .periwinkle, size: 58)
-                Text("Drop to add to your library")
+                Text("Drop to add")
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(DMColor.ink)
-                Text("Windows .exe files or game folders")
-                    .font(DMFont.rowCaption)
-                    .foregroundStyle(DMColor.inkMuted)
             }
             .padding(.horizontal, DMSpacing.xxl + 8)
             .padding(.vertical, DMSpacing.xl)

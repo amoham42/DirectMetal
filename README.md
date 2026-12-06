@@ -25,7 +25,7 @@
   </picture>
 </p>
 <p align="center">
-  <sub><b>DirectMetal v1.3.0</b> — Apple Games-inspired macOS SwiftUI launcher built on Meta <b>Astryx</b> design tokens with a soft <b>Pastel</b> Light &amp; Dark palette, floating Liquid Glass tab bar (<i>Home · Library · Stores</i>), bundled <a href="https://trazo.akoder.xyz/library">Trazo</a> hand-drawn crayon UI stickers (keeping real Steam/Windows game icons), and 1-click <b>Steam, Epic Games, GOG, Battle.net &amp; Ubisoft Connect</b> integration</sub>
+  <sub><b>DirectMetal v1.3.0</b> — Minimal, monotone macOS Liquid Glass SwiftUI launcher (Dark &amp; Light Mode) with one clean Games screen, 1-click <b>Steam, Epic Games, GOG, Battle.net &amp; Ubisoft Connect</b> store integration, subtle <a href="https://trazo.akoder.xyz/library">Trazo</a> UI stickers (keeping real game icons), and power-user diagnostics tucked under <i>Advanced</i></sub>
 </p>
 
 <p align="center">

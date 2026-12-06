@@ -128,19 +128,19 @@ struct TrazoStickerView: View {
     }
 }
 
-/// Pastel tile cradling a Trazo sticker (used for Storefront cards, section headers and badges).
+/// Neutral monotone glass tile cradling a Trazo sticker.
 struct TrazoStickerBadge: View {
     let sticker: TrazoSticker
     var pastel: DMPastel = .periwinkle
     var size: CGFloat = 44
 
     var body: some View {
-        let radius = DMRadius.concentric(outer: size * 0.34, inset: 0)
+        let radius = DMRadius.concentric(outer: size * 0.32, inset: 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
-            shape.fill(pastel.fill)
-            shape.strokeBorder(pastel.border, lineWidth: 1)
-            TrazoStickerView(sticker: sticker, size: size * 0.68, interactive: true)
+            shape.fill(DMColor.surfaceRaised)
+            shape.strokeBorder(DMColor.hairline, lineWidth: 1)
+            TrazoStickerView(sticker: sticker, size: size * 0.66, interactive: true)
         }
         .frame(width: size, height: size)
     }

@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Apple Games pushed Game Detail Page: full-bleed cinematic hero bleeding under the top floating
-// Liquid Glass Back button & tab bar, horizontal Metadata Ribbon with Trazo accents, Crash Recovery
-// card when needed, consumer Quick Settings card, and collapsed Advanced & Troubleshooting drawer.
+// Minimal Game Detail Page: Hero, Recovery Card (only on crash), Quick Settings, and collapsed Advanced.
+// Zero filler metadata ribbons or unrequested hardware readouts.
 
 enum GameDetailTab: String, CaseIterable, Identifiable {
     case play = "Play & Graphics"
@@ -38,12 +37,10 @@ struct GameDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 GameDetailHero(vm: vm, entry: e)
 
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 20) {
                     if vm.runtimePaths == nil {
                         RuntimeSetupCard(vm: vm)
                     }
-
-                    metadataRibbon(e)
 
                     if let failed = vm.failedLaunch(for: e.id) {
                         LaunchRecoveryCard(vm: vm, entry: e, diagnostics: failed)
@@ -55,9 +52,9 @@ struct GameDetailView: View {
                     advancedDisclosure(e)
                 }
                 .padding(.horizontal, DMSpacing.gutter)
-                .padding(.top, 8)
-                .padding(.bottom, 76)
-                .frame(maxWidth: DMLayout.contentMaxWidth, alignment: .leading)
+                .padding(.top, 10)
+                .padding(.bottom, 64)
+                .frame(maxWidth: 920, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
             }
         }
@@ -73,56 +70,6 @@ struct GameDetailView: View {
         .animation(reduceMotion ? nil : DMMotion.smooth, value: vm.failedLaunch(for: e.id) != nil)
     }
 
-    // MARK: Apple Games Metadata Ribbon
-
-    private func metadataRibbon(_ e: GameLibraryEntry) -> some View {
-        let storeKind = StorefrontKind(storeSource: e.storeSource)
-        let storeText = storeKind?.cardLabel ?? "Local"
-        let storeSticker = storeKind?.trazoSticker ?? .gameCoin
-        let playtime = LauncherStyle.playtimeText(e.totalPlaySeconds) ?? "Unplayed"
-        let controllerLabel = peripherals.controllers.first?.summary ?? "Supported"
-        let statusText = e.profileID != nil ? "Optimized" : "Ready"
-
-        return DMCard(padding: 0, radius: DMRadius.container) {
-            HStack(spacing: 0) {
-                ribbonCell(eyebrow: "STORE", value: storeText, sticker: storeSticker)
-                ribbonDivider
-                ribbonCell(eyebrow: "STATUS", value: statusText, sticker: .gameXpBadge)
-                ribbonDivider
-                ribbonCell(eyebrow: "PLAYTIME", value: playtime, sticker: .trophy)
-                ribbonDivider
-                ribbonCell(eyebrow: "CONTROLLER", value: controllerLabel, sticker: .mechanicalKeyboard)
-                ribbonDivider
-                ribbonCell(eyebrow: "HARDWARE", value: vm.gpuInfo.gpuName, sticker: .crtMonitor)
-            }
-            .padding(.vertical, 14)
-        }
-    }
-
-    private func ribbonCell(eyebrow: String, value: String, sticker: TrazoSticker) -> some View {
-        VStack(spacing: 5) {
-            Text(eyebrow)
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .tracking(0.8)
-                .foregroundStyle(DMColor.inkFaint)
-            TrazoStickerView(sticker: sticker, size: 22)
-            Text(value)
-                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(DMColor.ink)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 8)
-    }
-
-    private var ribbonDivider: some View {
-        Rectangle()
-            .fill(DMColor.hairline)
-            .frame(width: 1, height: 38)
-    }
-
-    // MARK: Advanced & Troubleshooting
-
     private func advancedDisclosure(_ e: GameLibraryEntry) -> some View {
         VStack(alignment: .leading, spacing: DMSpacing.lg) {
             Button {
@@ -132,21 +79,15 @@ struct GameDetailView: View {
                     withAnimation(DMMotion.smooth) { showAdvanced.toggle() }
                 }
             } label: {
-                DMCard(padding: 16, radius: DMRadius.container) {
+                DMCard(padding: 14, radius: DMRadius.container) {
                     HStack(spacing: DMSpacing.md) {
-                        TrazoStickerBadge(sticker: .headphones, pastel: .lavender, size: 38)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Advanced & Troubleshooting")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundStyle(DMColor.ink)
-                            Text("Engine, graphics backend, Wine prefix, mods, launch plan & shader cache")
-                                .font(DMFont.rowCaption)
-                                .foregroundStyle(DMColor.inkMuted)
-                                .lineLimit(1)
-                        }
+                        TrazoStickerBadge(sticker: .headphones, pastel: .lavender, size: 32)
+                        Text("Advanced")
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(DMColor.ink)
                         Spacer(minLength: DMSpacing.sm)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 11.5, weight: .bold))
                             .foregroundStyle(DMColor.inkFaint)
                             .rotationEffect(.degrees(showAdvanced ? 90 : 0))
                     }
@@ -173,7 +114,7 @@ struct GameDetailView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer(minLength: DMSpacing.sm)
-                Button("Inspect Launch Plan…") {
+                Button("Launch Plan…") {
                     vm.selectedID = e.id
                     vm.openLaunchPlan()
                 }
@@ -193,10 +134,6 @@ struct GameDetailView: View {
                     GameDiagnosticsTab(vm: vm, entry: e)
                 }
             }
-            Label("Changes save automatically", systemImage: "checkmark.circle")
-                .labelStyle(DMQuietLabelStyle())
-                .font(DMFont.rowCaption)
-                .foregroundStyle(DMColor.inkFaint)
         }
     }
 

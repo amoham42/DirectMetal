@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Apple Games "Library" tab: full-width pastel catalog with top Liquid Glass filter pills
-// (All Games, Favorites, Steam, Epic, GOG, Collections), Sort pill, rotating Sync circle,
-// and a responsive 16:9 landscape card grid.
+// Single-screen pastel Games library (no tabs, no redundant badges or filler text).
+// Real game icons stay untouched; Trazo stickers accent surrounding UI elements.
 
 // MARK: - Empty-state text (pure, unit-tested)
 
@@ -38,13 +37,12 @@ extension DirectMetalViewModel {
     }
 }
 
-// MARK: - Library Grid View
+// MARK: - Single-Screen Library View
 
 struct GamePosterGridView: View {
     @ObservedObject var vm: DirectMetalViewModel
     let onSelect: (GameLibraryEntry) -> Void
 
-    @AppStorage("DirectMetal.hideStoreQuickConnect") private var hideQuickConnect = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let gridColumns: [GridItem] = [
@@ -59,15 +57,15 @@ struct GamePosterGridView: View {
     private var sectionTitle: String {
         if let col = vm.activeCollection { return col.name }
         if let store = vm.activeStoreFilter { return store.displayName }
-        switch vm.libraryFilter {
-        case .all: return "Library"
-        case .favorites: return "Favorites"
-        default: return "\(vm.libraryFilter.rawValue) Games"
-        }
+        if vm.libraryFilter == .favorites { return "Favorites" }
+        return "Games"
     }
 
-    private var showQuickConnect: Bool {
-        !hideQuickConnect && vm.activeStoreFilter == nil && vm.connectedPrimaryStoreCount < 2
+    /// Only show filter pills when there is actually something to filter (favorites, a connected store with games, or collections).
+    private var showFilters: Bool {
+        let hasFavs = vm.library.contains(where: \.isFavorite)
+        let hasStoreGames = StorefrontKind.allCases.contains { vm.storeGameCount($0) > 0 }
+        return hasFavs || hasStoreGames || !vm.collections.isEmpty || vm.isFiltering
     }
 
     var body: some View {
@@ -88,12 +86,14 @@ struct GamePosterGridView: View {
         let entries = vm.filteredLibrary
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                headerBar(count: entries.count)
-                filterPillBar
+                if vm.runtimePaths == nil {
+                    RuntimeSetupCard(vm: vm)
+                }
 
-                if showQuickConnect {
-                    StorefrontQuickConnectStrip(vm: vm) { hideQuickConnect = true }
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                headerBar
+
+                if showFilters {
+                    filterPillBar
                 }
 
                 if entries.isEmpty {
@@ -101,7 +101,7 @@ struct GamePosterGridView: View {
                 } else {
                     LazyVGrid(columns: Self.gridColumns, spacing: 20) {
                         ForEach(entries) { entry in
-                            AppleGamesWideCard(vm: vm, entry: entry, onOpen: onSelect)
+                            CleanGameCard(vm: vm, entry: entry, onOpen: onSelect)
                                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
                         }
                     }
@@ -109,79 +109,49 @@ struct GamePosterGridView: View {
                 }
             }
             .padding(.horizontal, DMSpacing.gutter)
-            .padding(.top, DMLayout.topChromeHeight + 18)
-            .padding(.bottom, 76)
+            .padding(.top, DMLayout.topChromeHeight + 14)
+            .padding(.bottom, 56)
         }
         .ignoresSafeArea(.container, edges: .top)
     }
 
-    // MARK: Header & Filter Bar
-
-    private func headerBar(count: Int) -> some View {
+    private var headerBar: some View {
         HStack(alignment: .center, spacing: DMSpacing.md) {
-            HStack(alignment: .center, spacing: 10) {
-                TrazoStickerView(sticker: vm.libraryFilter == .favorites ? .heartBurst : .sparkleFour, size: 28, interactive: true)
+            HStack(spacing: 10) {
+                TrazoStickerView(sticker: vm.libraryFilter == .favorites ? .heartBurst : .sparkleFour, size: 26, interactive: true)
                 Text(sectionTitle)
                     .font(DMFont.pageTitle)
                     .foregroundStyle(DMColor.ink)
                     .lineLimit(1)
-                Text("\(count)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(DMPastel.periwinkle.ink)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3)
-                    .background(DMPastel.periwinkle.fill, in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).strokeBorder(DMPastel.periwinkle.border, lineWidth: 1))
             }
             Spacer(minLength: DMSpacing.sm)
-            if let store = vm.activeStoreFilter, vm.storefrontStatuses[store]?.canOpenClient == true {
-                Button("Open \(store.shortName)") { vm.openStorefront(store) }
-                    .buttonStyle(DMSecondaryButtonStyle())
-                    .disabled(vm.activeStorefrontTask != nil || vm.runtimePaths == nil)
+            if vm.library.count > 1 {
+                sortMenu
             }
-            sortMenu
-            syncButton
         }
     }
 
     private var filterPillBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                glassFilterPill(
-                    title: "All Games",
-                    count: vm.library.count,
-                    pastel: .periwinkle,
-                    active: vm.activeStoreFilter == nil && vm.activeCollectionID == nil && vm.libraryFilter == .all
-                ) {
+                filterPill("All", pastel: .periwinkle,
+                           active: vm.activeStoreFilter == nil && vm.activeCollectionID == nil && vm.libraryFilter == .all) {
                     vm.activeStoreFilter = nil
                     vm.activeCollectionID = nil
                     vm.libraryFilter = .all
                 }
 
-                let favCount = vm.library.reduce(0) { $0 + ($1.isFavorite ? 1 : 0) }
-                glassFilterPill(
-                    title: "Favorites",
-                    sticker: .solidStar,
-                    count: favCount,
-                    pastel: .butter,
-                    active: vm.libraryFilter == .favorites && vm.activeStoreFilter == nil && vm.activeCollectionID == nil
-                ) {
-                    vm.activeStoreFilter = nil
-                    vm.activeCollectionID = nil
-                    vm.libraryFilter = vm.libraryFilter == .favorites ? .all : .favorites
+                if vm.library.contains(where: \.isFavorite) || vm.libraryFilter == .favorites {
+                    filterPill("Favorites", sticker: .solidStar, pastel: .butter, active: vm.libraryFilter == .favorites) {
+                        vm.activeStoreFilter = nil
+                        vm.activeCollectionID = nil
+                        vm.libraryFilter = vm.libraryFilter == .favorites ? .all : .favorites
+                    }
                 }
 
-                ForEach(StorefrontKind.allCases.filter { $0.isPrimary || vm.isStorefrontConnected($0) }) { kind in
+                ForEach(StorefrontKind.allCases.filter { vm.storeGameCount($0) > 0 || vm.activeStoreFilter == $0 }) { kind in
                     let active = vm.activeStoreFilter == kind
-                    glassFilterPill(
-                        title: kind.cardLabel,
-                        sticker: kind.trazoSticker,
-                        count: vm.storeGameCount(kind),
-                        pastel: kind.pastel,
-                        active: active
-                    ) {
+                    filterPill(kind.cardLabel, sticker: kind.trazoSticker, pastel: kind.pastel, active: active) {
                         vm.activeCollectionID = nil
                         vm.libraryFilter = .all
                         vm.activeStoreFilter = active ? nil : kind
@@ -190,58 +160,30 @@ struct GamePosterGridView: View {
 
                 ForEach(vm.collections) { col in
                     let active = vm.activeCollectionID == col.id
-                    let count = col.gameIDs.filter { id in vm.library.contains(where: { $0.id == id }) }.count
-                    glassFilterPill(
-                        title: col.name,
-                        count: count,
-                        pastel: .lavender,
-                        active: active
-                    ) {
+                    filterPill(col.name, pastel: .lavender, active: active) {
                         vm.activeStoreFilter = nil
                         vm.libraryFilter = .all
                         vm.activeCollectionID = active ? nil : col.id
                     }
                 }
-
-                Button { vm.openCollectionsManager() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus").font(.system(size: 10.5, weight: .bold))
-                        Text("Collection").font(.system(size: 12, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(DMColor.inkMuted)
-                    .padding(.horizontal, 11)
-                    .frame(height: 30)
-                    .background(DMColor.surface, in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).strokeBorder(DMColor.hairline, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .help("Create or manage collections (⇧⌘C)")
             }
             .padding(.vertical, 2)
         }
     }
 
-    private func glassFilterPill(title: String, sticker: TrazoSticker? = nil, count: Int,
-                                 pastel: DMPastel, active: Bool, action: @escaping () -> Void) -> some View {
+    private func filterPill(_ title: String, sticker: TrazoSticker? = nil, pastel: DMPastel,
+                            active: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : DMMotion.snappy) { action() }
         } label: {
-            HStack(spacing: 6) {
-                if let sticker {
-                    TrazoStickerView(sticker: sticker, size: 15)
-                }
+            HStack(spacing: 5) {
+                if let sticker { TrazoStickerView(sticker: sticker, size: 14) }
                 Text(title)
                     .font(.system(size: 12.5, weight: active ? .bold : .medium, design: .rounded))
                     .foregroundStyle(active ? pastel.ink : DMColor.ink)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(active ? pastel.ink.opacity(0.85) : DMColor.inkFaint)
-                }
             }
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(height: 29)
             .background(active ? pastel.fill : DMColor.surface, in: Capsule(style: .continuous))
             .overlay(Capsule(style: .continuous).strokeBorder(active ? pastel.border : DMColor.hairline, lineWidth: 1))
         }
@@ -266,9 +208,9 @@ struct GamePosterGridView: View {
                 Text(Self.sortLabel(vm.librarySort))
             }
             .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-            .foregroundStyle(DMColor.ink)
+            .foregroundStyle(DMColor.inkMuted)
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(height: 29)
             .background(DMColor.surface, in: Capsule(style: .continuous))
             .overlay(DMSpecularCapsuleRim())
         }
@@ -277,58 +219,135 @@ struct GamePosterGridView: View {
         .fixedSize()
     }
 
-    private var syncButton: some View {
-        Button { vm.scanLibrary() } label: {
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(vm.isScanning ? DMColor.accent : DMColor.ink)
-                .symbolEffect(.rotate, isActive: vm.isScanning && !reduceMotion)
-                .frame(width: 30, height: 30)
-                .background(DMColor.surface, in: Circle())
-                .overlay(Circle().strokeBorder(DMColor.hairline, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .disabled(vm.isScanning)
-        .help("Sync games from connected stores (⌘R)")
-    }
-
-    // MARK: Empty (filtered)
-
     private var filteredEmptyState: some View {
-        DMCard(padding: DMSpacing.xxl, radius: DMRadius.container, tint: .lavender) {
+        DMCard(padding: DMSpacing.xxl, radius: DMRadius.container) {
             VStack(spacing: DMSpacing.md) {
-                if let store = vm.activeStoreFilter, vm.searchText.isEmpty {
-                    TrazoStickerBadge(sticker: store.trazoSticker, pastel: store.pastel, size: 54)
-                    Text("No \(store.displayName) games yet")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                    Text("Install games inside \(store.displayName) — they appear here automatically ready to play.")
-                        .font(.callout)
-                        .foregroundStyle(DMColor.inkMuted)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 380)
-                    HStack(spacing: DMSpacing.sm) {
-                        if vm.storefrontStatuses[store]?.canOpenClient == true {
-                            Button("Open \(store.shortName)") { vm.openStorefront(store) }
-                                .buttonStyle(DMPrimaryButtonStyle(large: true))
-                        } else {
-                            Button("Connect \(store.shortName)") { vm.connectStorefront(store) }
-                                .buttonStyle(DMPrimaryButtonStyle(large: true))
-                        }
-                        Button("Sync") { vm.scanLibrary() }
-                            .buttonStyle(DMSecondaryButtonStyle(large: true))
-                            .disabled(vm.isScanning)
-                    }
-                } else {
-                    TrazoStickerView(sticker: .littleGreenAlien, size: 50)
-                    Text(vm.filteredEmptyMessage)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(DMColor.ink)
-                        .multilineTextAlignment(.center)
-                    Button("Show All Games") { vm.clearFilters() }
-                        .buttonStyle(DMSecondaryButtonStyle(large: true))
-                }
+                TrazoStickerView(sticker: .littleGreenAlien, size: 46)
+                Text(vm.filteredEmptyMessage)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(DMColor.ink)
+                Button("Show All") { vm.clearFilters() }
+                    .buttonStyle(DMSecondaryButtonStyle())
             }
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+// MARK: - Minimal Pastel Game Card (icon + title + Play, zero filler text)
+
+struct CleanGameCard: View {
+    @ObservedObject var vm: DirectMetalViewModel
+    let entry: GameLibraryEntry
+    let onOpen: (GameLibraryEntry) -> Void
+
+    @State private var hovering = false
+    @State private var pressing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isRunning: Bool { vm.runningGameID == entry.id }
+    private var playDisabled: Bool { vm.isRunning || vm.runtimePaths == nil }
+
+    /// Only show a subtitle when there is real playtime or a connected storefront.
+    private var realSubtitle: String? {
+        if let pt = LauncherStyle.playtimeText(entry.totalPlaySeconds) { return pt }
+        if let store = StorefrontKind(storeSource: entry.storeSource)?.cardLabel { return store }
+        return nil
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DMRadius.container, style: .continuous)
+        let lifted = hovering && !reduceMotion
+
+        Color.clear
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .overlay {
+                ZStack(alignment: .bottomLeading) {
+                    CinematicGameBackdrop(entry: entry, isHero: false)
+                        .scaleEffect(lifted ? 1.03 : 1.0)
+                        .animation(reduceMotion ? nil : DMMotion.snappy, value: lifted)
+
+                    // Favorite star only on hover or when starred
+                    VStack {
+                        HStack {
+                            if hovering || entry.isFavorite {
+                                Button { vm.toggleFavorite(entry) } label: {
+                                    Image(systemName: entry.isFavorite ? "star.fill" : "star")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(entry.isFavorite ? DMPastel.butter.ink : DMColor.ink)
+                                        .symbolEffect(.bounce, value: entry.isFavorite)
+                                        .frame(width: 28, height: 28)
+                                        .background(.ultraThinMaterial, in: Circle())
+                                        .overlay(Circle().strokeBorder(DMColor.specularTop.opacity(0.45), lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                            if isRunning {
+                                DMStatusDot(tone: .success, size: 8, pulsing: true)
+                                    .padding(7)
+                                    .background(.ultraThinMaterial, in: Circle())
+                            }
+                        }
+                        Spacer()
+                    }
+                    .padding(11)
+
+                    HStack(spacing: 11) {
+                        GameArtworkView(entry: entry, style: .icon, size: 42)
+                            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.title)
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundStyle(DMColor.ink)
+                                .lineLimit(1)
+                            if let sub = realSubtitle {
+                                Text(sub)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(DMColor.inkMuted)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        if hovering || isRunning {
+                            Button { vm.play(entry) } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "play.fill").font(.system(size: 9.5, weight: .bold))
+                                    Text("Play").font(.system(size: 12, weight: .bold, design: .rounded))
+                                }
+                                .foregroundStyle(DMColor.ctaInk)
+                                .padding(.horizontal, 12)
+                                .frame(height: 28)
+                                .background(DMColor.ctaFill, in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(playDisabled)
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        }
+                    }
+                    .padding(12)
+                }
+            }
+            .clipShape(shape)
+            .overlay(DMSpecularRim(cornerRadius: DMRadius.container, emphasized: hovering))
+            .shadow(color: .black.opacity(hovering ? 0.14 : 0.05), radius: hovering ? 14 : 5, y: hovering ? 6 : 2)
+            .scaleEffect(pressing && !reduceMotion ? 0.985 : (lifted ? 1.015 : 1.0))
+            .offset(y: lifted ? -2 : 0)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: pressing)
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .onTapGesture { onOpen(entry) }
+            .onLongPressGesture(minimumDuration: 0, maximumDistance: 12, pressing: { pressing = $0 }, perform: {})
+            .contextMenu {
+                Button("Play") { vm.play(entry) }.disabled(playDisabled)
+                Button(entry.isFavorite ? "Remove from Favorites" : "Add to Favorites") { vm.toggleFavorite(entry) }
+                Divider()
+                Button("Show in Finder") { vm.revealInFinder(entry) }
+                Button("Remove…", role: .destructive) {
+                    vm.selectedID = entry.id
+                    vm.showRemoveConfirm = true
+                }
+            }
     }
 }
