@@ -10,6 +10,7 @@ struct GameDetailHero: View {
 
     @State private var showRename = false
     @State private var renameDraft = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isRunningThis: Bool { vm.runningGameID == entry.id }
 
@@ -29,7 +30,16 @@ struct GameDetailHero: View {
                     titleRow(e)
                     metadataRow(e)
                 }
-                statusPill(e)
+                ZStack(alignment: .leading) {
+                    if isRunningThis {
+                        NowPlayingPill()
+                            .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .leading)))
+                    } else {
+                        statusPill(e)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : DMMotion.smooth, value: isRunningThis)
                 actionRow(e)
                     .padding(.top, DMSpacing.xs)
                 statusHint
@@ -41,6 +51,7 @@ struct GameDetailHero: View {
         .background { HeroBackdrop(entry: e) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
+        .dmSpecularRim(shape)
         .alert("Rename Game", isPresented: $showRename) {
             TextField("Title", text: $renameDraft)
             Button("Rename") { commitRename() }
@@ -70,6 +81,8 @@ struct GameDetailHero: View {
                 Image(systemName: e.isFavorite ? "star.fill" : "star")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(e.isFavorite ? DMColor.ink : DMColor.inkFaint)
+                    .symbolEffect(.bounce, value: e.isFavorite)
+                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
             .help(e.isFavorite ? "Remove from Favorites" : "Add to Favorites")
@@ -215,6 +228,7 @@ struct GameDetailHero: View {
         let old = entry.title
         vm.update(entry.id) { $0.title = name }
         vm.statusMessage = "Renamed \(old) to \(name)."
+        vm.showToast("Renamed to \(name)", systemImage: "pencil.circle.fill", tone: .neutral)
     }
 }
 

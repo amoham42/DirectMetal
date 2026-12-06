@@ -20,6 +20,7 @@ enum SidebarDestination: Hashable {
 
 struct LibrarySidebar: View {
     @ObservedObject var vm: DirectMetalViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var visibleStores: [StorefrontKind] {
         StorefrontKind.allCases.filter { $0.isPrimary || vm.isStorefrontConnected($0) }
@@ -78,10 +79,16 @@ struct LibrarySidebar: View {
 
             Section {
                 if vm.collections.isEmpty {
-                    Text("Group games into collections")
-                        .font(DMFont.rowCaption)
-                        .foregroundStyle(DMColor.inkFaint)
-                        .selectionDisabled()
+                    Button {
+                        vm.openCollectionsManager()
+                    } label: {
+                        Label("New Collection…", systemImage: "plus")
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(DMColor.accent)
+                    .help("Group games into collections (⇧⌘C)")
+                    .selectionDisabled()
                 } else {
                     ForEach(vm.collections) { col in
                         navRow(col.name, systemImage: col.symbolName) {
@@ -158,6 +165,8 @@ struct LibrarySidebar: View {
             .font(.system(size: 11, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(DMColor.inkFaint)
+            .contentTransition(.numericText(value: Double(count)))
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: count)
     }
 
     private func storeRow(_ kind: StorefrontKind) -> some View {
@@ -167,7 +176,9 @@ struct LibrarySidebar: View {
                 .lineLimit(1)
             Spacer(minLength: DMSpacing.xs)
             if vm.activeStorefrontTask == kind {
-                ProgressView().controlSize(.mini)
+                DMLiveDot(size: 6)
+                    .help("\(kind.displayName) is open — new games appear automatically")
+                    .accessibilityLabel("Open")
             } else if connected {
                 HStack(spacing: 5) {
                     DMStatusDot(tone: .success)
@@ -190,7 +201,7 @@ struct LibrarySidebar: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             if vm.runningGameID == entry.id {
-                DMStatusDot(tone: .success)
+                DMLiveDot(size: 6)
                     .help("Running")
                     .accessibilityLabel("Running")
             }
@@ -247,11 +258,8 @@ struct LibrarySidebar: View {
                 Button {
                     vm.scanLibrary()
                 } label: {
-                    if vm.isScanning {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
+                    Image(systemName: "arrow.clockwise")
+                        .symbolEffect(.rotate, options: .repeating, isActive: vm.isScanning && !reduceMotion)
                 }
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
@@ -309,14 +317,36 @@ struct GameDetailView: View {
                     RuntimeSetupCard(vm: vm)
                 }
                 GameDetailHero(vm: vm, entry: e)
+                if let failed = vm.failedLaunch(for: e.id) {
+                    LaunchRecoveryCard(vm: vm, entry: e, diagnostics: failed)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                }
                 GameQuickControlsCard(vm: vm, peripherals: peripherals, entry: e)
                 advancedDisclosure(e)
             }
+            .animation(reduceMotion ? nil : DMMotion.smooth, value: vm.failedLaunch(for: e.id)?.startedAt)
             .padding(DMSpacing.xl)
             .frame(maxWidth: DMLayout.contentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .navigationTitle(e.title)
+        .background { escapeToLibrary }
+    }
+
+    /// Esc returns to the Library shelf; while a text field is being edited it only ends editing.
+    private var escapeToLibrary: some View {
+        Button("Back to Library") {
+            if let window = NSApp.keyWindow, window.firstResponder is NSText {
+                window.makeFirstResponder(nil)
+                return
+            }
+            vm.showStorefrontsView = false
+            vm.showGalleryView = true
+        }
+        .keyboardShortcut(.cancelAction)
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 
     private var breadcrumb: some View {
@@ -333,7 +363,7 @@ struct GameDetailView: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(DMColor.accent)
-        .help("Back to your library")
+        .help("Back to your library (Esc or ⌘[)")
         .keyboardShortcut("[", modifiers: .command)
     }
 
@@ -345,7 +375,7 @@ struct GameDetailView: View {
                 if reduceMotion {
                     showAdvanced.toggle()
                 } else {
-                    withAnimation(.easeOut(duration: 0.18)) { showAdvanced.toggle() }
+                    withAnimation(DMMotion.smooth) { showAdvanced.toggle() }
                 }
             } label: {
                 DMCard(padding: DMSpacing.md + 2) {
@@ -379,7 +409,7 @@ struct GameDetailView: View {
 
             if showAdvanced {
                 advancedContent(e)
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
         }
     }

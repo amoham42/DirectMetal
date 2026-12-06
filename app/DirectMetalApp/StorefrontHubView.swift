@@ -131,6 +131,8 @@ struct StorefrontHubView: View {
             Text(vm.connectedStoreCount > 0
                  ? "\(vm.connectedStoreCount) STORE\(vm.connectedStoreCount == 1 ? "" : "S") CONNECTED"
                  : "WINDOWS GAMES ON APPLE SILICON")
+                .contentTransition(.numericText(value: Double(vm.connectedStoreCount)))
+                .animation(DMMotion.snappy, value: vm.connectedStoreCount)
                 .font(DMFont.eyebrow)
                 .tracking(0.9)
                 .foregroundStyle(DMColor.inkMuted)
@@ -207,6 +209,7 @@ struct StorefrontCard: View {
     private var isConnected: Bool { vm.isStorefrontConnected(kind) }
     private var isWorking: Bool { vm.activeStorefrontTask == kind }
     private var otherTaskRunning: Bool { vm.activeStorefrontTask != nil && !isWorking }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         DMCard(padding: compact ? DMSpacing.md + 2 : DMSpacing.lg + 2, radius: DMRadius.lg) {
@@ -225,14 +228,11 @@ struct StorefrontCard: View {
                         Button {
                             vm.scanLibrary()
                         } label: {
-                            if vm.isScanning {
-                                ProgressView().controlSize(.mini)
-                            } else {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(Rectangle())
-                            }
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .medium))
+                                .symbolEffect(.rotate, options: .repeating, isActive: vm.isScanning && !reduceMotion)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
                         .foregroundStyle(DMColor.inkMuted)
@@ -264,13 +264,20 @@ struct StorefrontCard: View {
     @ViewBuilder
     private var connectionBadge: some View {
         if isWorking {
-            DMPill(text: "Setting up…", tone: .accent)
+            HStack(spacing: 5) {
+                DMLiveDot(size: 6, tone: .accent)
+                Text(status?.canOpenClient == true ? "Open" : "Setting up…")
+                    .font(DMFont.rowCaption.weight(.medium))
+                    .foregroundStyle(DMColor.accent)
+            }
         } else if let status {
             HStack(spacing: 5) {
                 DMStatusDot(tone: status.badgeTone)
                 Text(isConnected && !status.isConnected ? "Connected · \(vm.storeGameCount(kind)) games" : status.badgeText)
                     .font(DMFont.rowCaption.weight(.medium))
                     .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(vm.storeGameCount(kind))))
+                    .animation(reduceMotion ? nil : DMMotion.snappy, value: vm.storeGameCount(kind))
                     .foregroundStyle(isConnected ? DMColor.ink : DMColor.inkMuted)
                     .lineLimit(1)
             }
@@ -341,7 +348,7 @@ struct StorefrontQuickConnectStrip: View {
     }
 
     var body: some View {
-        DMCard(padding: DMSpacing.md + 2, radius: DMRadius.lg) {
+        DMCard(padding: DMSpacing.md + 2, radius: DMRadius.lg, glass: true) {
             HStack(alignment: .center, spacing: DMSpacing.md) {
                 Image(systemName: "link")
                     .font(.system(size: 13, weight: .semibold))

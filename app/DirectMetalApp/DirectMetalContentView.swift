@@ -12,6 +12,21 @@ struct DirectMetalContentView: View {
     @StateObject private var vm = DirectMetalViewModel()
     @StateObject private var peripherals = PeripheralMonitor()
     @State private var isDropTargeted = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Identity of the visible detail screen; changes drive the fluid screen transition.
+    private var detailScreenKey: String {
+        if vm.showStorefrontsView { return "stores" }
+        if vm.showGalleryView { return "library" }
+        if let id = vm.selectedEntry?.id { return "game:\(id)" }
+        return "stores"
+    }
+
+    private var screenTransition: AnyTransition {
+        reduceMotion
+            ? .opacity
+            : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.985)), removal: .opacity)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,20 +34,13 @@ struct DirectMetalContentView: View {
                 LibrarySidebar(vm: vm)
                     .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 400)
             } detail: {
-                if vm.showStorefrontsView {
-                    StorefrontHubView(vm: vm)
-                } else if vm.showGalleryView {
-                    GamePosterGridView(vm: vm) { picked in
-                        vm.selectedID = picked.id
-                        vm.showGalleryView = false
-                        vm.showStorefrontsView = false
-                    }
-                } else if let entry = vm.selectedEntry {
-                    GameDetailView(vm: vm, peripherals: peripherals, entry: entry)
-                        .id(entry.id)
-                } else {
-                    StorefrontHubView(vm: vm)
+                ZStack {
+                    detailScreen
+                        .id(detailScreenKey)
+                        .transition(screenTransition)
                 }
+                .animation(reduceMotion ? .easeOut(duration: 0.12) : DMMotion.smooth, value: detailScreenKey)
+                .overlay(alignment: .bottom) { DMToastHost(vm: vm) }
             }
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -134,6 +142,25 @@ struct DirectMetalContentView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The game files, prefix and shader cache stay on disk. Auto-scan will not re-add it.")
+        }
+    }
+
+    // MARK: Detail screens
+
+    @ViewBuilder
+    private var detailScreen: some View {
+        if vm.showStorefrontsView {
+            StorefrontHubView(vm: vm)
+        } else if vm.showGalleryView {
+            GamePosterGridView(vm: vm) { picked in
+                vm.selectedID = picked.id
+                vm.showGalleryView = false
+                vm.showStorefrontsView = false
+            }
+        } else if let entry = vm.selectedEntry {
+            GameDetailView(vm: vm, peripherals: peripherals, entry: entry)
+        } else {
+            StorefrontHubView(vm: vm)
         }
     }
 

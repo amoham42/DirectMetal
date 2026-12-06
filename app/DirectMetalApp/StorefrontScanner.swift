@@ -58,17 +58,14 @@ extension GameLibraryManager {
         let fm = FileManager.default
         var out: [Discovery] = []
         for dir in prefixDirectories() {
-            for programFiles in ["Program Files (x86)", "Program Files"] {
-                let steamapps = dir
-                    .appendingPathComponent("drive_c", isDirectory: true)
-                    .appendingPathComponent(programFiles, isDirectory: true)
-                    .appendingPathComponent("Steam/steamapps", isDirectory: true)
+            for steamapps in GameLibraryManager.steamappsDirectories(inPrefix: dir) {
                 guard let items = try? fm.contentsOfDirectory(atPath: steamapps.path) else { continue }
                 for file in items.sorted() where file.hasPrefix("appmanifest_") && file.hasSuffix(".acf") {
                     guard let text = try? String(contentsOf: steamapps.appendingPathComponent(file), encoding: .utf8)
                     else { continue }
                     let fields = GameLibraryManager.parseACF(text)
-                    guard let installdir = fields["installdir"], !installdir.isEmpty else { continue }
+                    guard let installdir = fields["installdir"], !installdir.isEmpty,
+                          !installdir.contains("/"), installdir != "..", installdir != "." else { continue }
                     let title = fields["name"].flatMap { $0.isEmpty ? nil : $0 } ?? installdir
                     let gameDir = steamapps.appendingPathComponent("common", isDirectory: true)
                         .appendingPathComponent(installdir, isDirectory: true)
@@ -80,6 +77,105 @@ extension GameLibraryManager {
             }
         }
         return out
+    }
+
+    /// Every `steamapps` folder of the Steam clients inside one Wine prefix: the client's own library plus each
+    /// secondary library listed in `steamapps/libraryfolders.vdf` (`C:\SteamLibrary`, `D:\Games\Steam`, `Z:\…`),
+    /// translated through the prefix's `dosdevices`. De-duplicated, existing directories only.
+    static func steamappsDirectories(inPrefix prefix: URL) -> [URL] {
+        let fm = FileManager.default
+        var out: [URL] = []
+        var seen = Set<String>()
+        func add(_ url: URL) {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return }
+            let key = url.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+            guard seen.insert(key).inserted else { return }
+            out.append(url)
+        }
+        let driveC = prefix.appendingPathComponent("drive_c", isDirectory: true)
+        for programFiles in ["Program Files (x86)", "Program Files"] {
+            let steamapps = driveC.appendingPathComponent(programFiles, isDirectory: true)
+                .appendingPathComponent("Steam/steamapps", isDirectory: true)
+            add(steamapps)
+            let vdf = steamapps.appendingPathComponent("libraryfolders.vdf")
+            guard let text = try? String(contentsOf: vdf, encoding: .utf8) else { continue }
+            for raw in parseLibraryFolderPaths(text) {
+                guard let root = steamLibraryRoot(raw, prefix: prefix) else { continue }
+                add(root.appendingPathComponent("steamapps", isDirectory: true))
+            }
+        }
+        return out
+    }
+
+    /// Every `"path"` value in a Valve `libraryfolders.vdf` (new nested and legacy `"1" "D:\\…"` layouts).
+    static func parseLibraryFolderPaths(_ text: String) -> [String] {
+        var out: [String] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let tokens = vdfTokens(raw)
+            guard tokens.count >= 2 else { continue }
+            let key = tokens[0].lowercased()
+            let value = tokens[1].trimmingCharacters(in: .whitespaces)
+            let isLegacyIndex = !key.isEmpty && key.allSatisfy(\.isNumber)
+                && (value.contains(":") || value.hasPrefix("/"))
+            if (key == "path" || isLegacyIndex), !value.isEmpty, !out.contains(value) {
+                out.append(value)
+            }
+        }
+        return out
+    }
+
+    /// Windows (`C:\SteamLibrary`, `Z:\Volumes\Games`) or POSIX library path -> URL; rejects `..` traversal.
+    static func steamLibraryRoot(_ raw: String, prefix: URL) -> URL? {
+        let normalized = raw.replacingOccurrences(of: "\\", with: "/")
+        guard !normalized.split(separator: "/").contains(where: { $0 == ".." }) else { return nil }
+        return StoreMetadataLocator.windowsPathToUnix(raw, prefix: prefix)
+    }
+
+    private static func vdfTokens(_ line: Substring) -> [String] {
+        var tokens: [String] = []
+        var cur = ""
+        var inQuote = false
+        var escape = false
+        for ch in line {
+            if escape { cur.append(ch); escape = false; continue }
+            if ch == "\\" && inQuote { escape = true; continue }
+            if ch == "\"" {
+                if inQuote { tokens.append(cur); cur = "" }
+                inQuote.toggle()
+                continue
+            }
+            if inQuote { cur.append(ch) }
+        }
+        return tokens
+    }
+
+    /// Cheap change detector for the live auto-sync: modification dates of every store manifest folder
+    /// (Steam `steamapps` + `common`, Epic `Manifests`, GOG game roots, `~/Games`, Heroic installed lists).
+    func storeManifestFingerprint() -> String {
+        let fm = FileManager.default
+        var parts: [String] = []
+        func stamp(_ url: URL) {
+            guard let date = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { return }
+            parts.append("\(url.path)=\(date.timeIntervalSinceReferenceDate)")
+        }
+        for dir in prefixDirectories() {
+            for steamapps in GameLibraryManager.steamappsDirectories(inPrefix: dir) {
+                stamp(steamapps)
+                stamp(steamapps.appendingPathComponent("common", isDirectory: true))
+            }
+            let driveC = dir.appendingPathComponent("drive_c", isDirectory: true)
+            for rel in ["ProgramData/Epic/EpicGamesLauncher/Data/Manifests", "GOG Games",
+                        "Program Files (x86)/GOG Galaxy/Games", "Program Files/GOG Galaxy/Games",
+                        "Program Files/Epic Games", "Program Files (x86)/Epic Games"] {
+                stamp(driveC.appendingPathComponent(rel, isDirectory: true))
+            }
+        }
+        let home = StoreMetadataLocator.homeDirectory()
+        stamp(home.appendingPathComponent("Games", isDirectory: true))
+        stamp(StoreMetadataLocator.heroicRoot().appendingPathComponent("legendaryConfig/legendary/installed.json"))
+        stamp(StoreMetadataLocator.heroicRoot().appendingPathComponent("gog_store/installed.json"))
+        return parts.joined(separator: "|")
     }
 
     /// Minimal Valve KeyValues parser: returns top-level-ish `"key" "value"` string pairs.

@@ -428,6 +428,9 @@ struct DirectMetalTests {
             ("StorefrontConnectionManager: HTTPS allowlist, prefix & Heroic detection, SimpleQualityPreset", {
                 try testStorefrontConnectionManager(tempRoot: tempRoot)
             }),
+            ("UX polish: Steam libraryfolders.vdf libraries, concentric radii, toast state, quiet-sync merge & recovery", {
+                try testUXPolishLiveSyncAndSteamLibraryFolders(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3470,5 +3473,153 @@ struct DirectMetalTests {
         try expectEqual(SimpleQualityPreset.infer(from: perfEntry), .balanced)
         perfEntry.upscaleMode = "off"
         try expectEqual(SimpleQualityPreset.infer(from: perfEntry), .auto)
+    }
+
+    private static func testUXPolishLiveSyncAndSteamLibraryFolders(tempRoot: URL) throws {
+        let fm = FileManager.default
+
+        // 1. libraryfolders.vdf parsing: nested (modern) + legacy layouts, escaped backslashes, de-duplicated.
+        let modernVDF = #"""
+        "libraryfolders"
+        {
+            "0"
+            {
+                "path"		"C:\\Program Files (x86)\\Steam"
+                "label"		""
+                "apps"
+                {
+                    "228980"		"123456"
+                }
+            }
+            "1"
+            {
+                "path"		"D:\\SteamLibrary"
+            }
+            "2"
+            {
+                "path"		"C:\\Games\\SteamLib"
+            }
+            "3"
+            {
+                "path"		"C:\\..\\..\\etc"
+            }
+            "4"
+            {
+                "path"		"E:\\Missing"
+            }
+            "5"
+            {
+                "path"		"D:\\SteamLibrary"
+            }
+        }
+        """#
+        try expectEqual(GameLibraryManager.parseLibraryFolderPaths(modernVDF),
+                        [#"C:\Program Files (x86)\Steam"#, #"D:\SteamLibrary"#, #"C:\Games\SteamLib"#,
+                         #"C:\..\..\etc"#, #"E:\Missing"#])
+        let legacyVDF = #"""
+        "LibraryFolders"
+        {
+            "TimeNextStatsReport"		"1700000000"
+            "ContentStatsID"		"-123"
+            "1"		"F:\\Steam Games"
+        }
+        """#
+        try expectEqual(GameLibraryManager.parseLibraryFolderPaths(legacyVDF), [#"F:\Steam Games"#])
+
+        // 2. steamappsDirectories: main library + D: (dosdevices symlink) + C:\Games; traversal & unknown drives rejected.
+        let prefixesDir = tempRoot.appendingPathComponent("vdf_prefixes", isDirectory: true)
+        let supportDir = tempRoot.appendingPathComponent("vdf_support", isDirectory: true)
+        let prefix = prefixesDir.appendingPathComponent("steam", isDirectory: true)
+        let driveC = prefix.appendingPathComponent("drive_c", isDirectory: true)
+        let mainSteamapps = driveC.appendingPathComponent("Program Files (x86)/Steam/steamapps", isDirectory: true)
+        let externalDrive = tempRoot.appendingPathComponent("vdf_external_drive", isDirectory: true)
+        let dLibrary = externalDrive.appendingPathComponent("SteamLibrary/steamapps", isDirectory: true)
+        let cLibrary = driveC.appendingPathComponent("Games/SteamLib/steamapps", isDirectory: true)
+        for dir in [mainSteamapps, dLibrary, cLibrary, prefix.appendingPathComponent("dosdevices", isDirectory: true)] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try fm.createSymbolicLink(atPath: prefix.appendingPathComponent("dosdevices/d:").path,
+                                  withDestinationPath: externalDrive.path)
+        try Data(modernVDF.utf8).write(to: mainSteamapps.appendingPathComponent("libraryfolders.vdf"))
+
+        func key(_ u: URL) -> String { u.resolvingSymlinksInPath().standardizedFileURL.path }
+        let dirs = GameLibraryManager.steamappsDirectories(inPrefix: prefix).map(key)
+        try expectEqual(dirs, [mainSteamapps, dLibrary, cLibrary].map(key),
+                        "main + secondary Steam libraries, de-duplicated, traversal and unmapped drives rejected")
+        try expectNil(GameLibraryManager.steamLibraryRoot(#"C:\..\..\etc"#, prefix: prefix), "'..' traversal rejected")
+        try expectNil(GameLibraryManager.steamLibraryRoot(#"E:\Missing"#, prefix: prefix), "unmapped drive rejected")
+
+        // 3. A game installed into the secondary D: library is auto-discovered by the scan.
+        let gameDir = dLibrary.appendingPathComponent("common/Secondary Quest", isDirectory: true)
+        try fm.createDirectory(at: gameDir, withIntermediateDirectories: true)
+        try makeSyntheticPE(is64Bit: true, importedDLLs: ["d3d11.dll"])
+            .write(to: gameDir.appendingPathComponent("SecondaryQuest.exe"))
+        try Data(#"""
+        "AppState"
+        {
+            "appid"		"999001"
+            "name"		"Secondary Quest"
+            "installdir"		"Secondary Quest"
+        }
+        """#.utf8).write(to: dLibrary.appendingPathComponent("appmanifest_999001.acf"))
+        let mgr = GameLibraryManager(supportRoot: supportDir, prefixRoot: prefixesDir)
+        let found = try expectNotNil(mgr.scanSteamLibraries().first(where: { $0.title == "Secondary Quest" }),
+                                     "game in a libraryfolders.vdf secondary library must be discovered")
+        try expectEqual(found.storeSource, "steam")
+        try expectEqual(found.prefixName, "steam")
+        let fp1 = mgr.storeManifestFingerprint()
+        try expect(fp1.contains("SteamLibrary/steamapps"), "manifest fingerprint should cover secondary libraries")
+
+        // 4. Concentric radii.
+        try expectEqual(DMRadius.concentric(outer: 18, inset: 6), 12)
+        try expectEqual(DMRadius.concentric(outer: 10, inset: 14), 0, "never negative")
+        try expectEqual(DMRadius.concentric(outer: 14, inset: -3), 14, "negative inset treated as zero")
+
+        // 5. Toast state: newer toast replaces older; stale auto-dismiss timers never dismiss the replacement.
+        var center = DMToastCenter()
+        let first = center.present("Added to Favorites", systemImage: "star.fill", tone: .accent)
+        try expectEqual(center.current, first)
+        let second = center.present("Dock shortcut created", systemImage: "app", tone: .success)
+        try expect(!center.dismiss(id: first.id), "stale timer must not dismiss the newer toast")
+        try expectEqual(center.current?.message, "Dock shortcut created")
+        try expect(center.dismiss(id: second.id), "the visible toast dismisses")
+        try expectNil(center.current)
+        try expectEqual(DMToastCenter.autoDismissSeconds, 2.8)
+
+        // 6. Quiet-sync throttle: at most once per 8 s.
+        var throttle = QuietSyncThrottle()
+        let t0 = Date(timeIntervalSinceReferenceDate: 1_000)
+        try expect(throttle.shouldRun(now: t0), "first quiet sync runs")
+        try expect(!throttle.shouldRun(now: t0.addingTimeInterval(3)), "re-activation within 8 s is throttled")
+        try expect(throttle.shouldRun(now: t0.addingTimeInterval(8.5)), "quiet sync runs again after 8 s")
+
+        // 7. Three-way merge: user edits win, removals stick, new games are reported.
+        let a = GameLibraryEntry(title: "Hades", exePath: "/tmp/ux/Hades.exe", prefixName: "steam", storeSource: "steam")
+        let b = GameLibraryEntry(title: "Celeste", exePath: "/tmp/ux/Celeste.exe", prefixName: "steam", storeSource: "steam")
+        let c = GameLibraryEntry(title: "Inscryption", exePath: "/tmp/ux/Inscryption.exe", prefixName: "steam",
+                                 storeSource: "steam")
+        let d = GameLibraryEntry(title: "Disco", exePath: "/tmp/ux/Disco.exe", prefixName: "gog", storeSource: "gog")
+        var aEdited = a
+        aEdited.isFavorite = true
+        var bRefreshed = b
+        bRefreshed.storeGameID = "504230"
+        let outcome = LibrarySyncMerge.merge(snapshot: [a, b, c], current: [aEdited, b],
+                                             scanned: [a, bRefreshed, c, d])
+        try expectEqual(outcome.merged.map(\.title), ["Hades", "Celeste", "Disco"])
+        try expectEqual(outcome.merged[0].isFavorite, true, "edit made during the scan must win")
+        try expectEqual(outcome.merged[1].storeGameID, "504230", "scan metadata applies to untouched entries")
+        try expectEqual(outcome.added.map(\.title), ["Disco"], "Inscryption was removed mid-scan and stays removed")
+
+        try expectEqual(LibrarySyncMerge.toastMessage(added: [c]), "Added Inscryption from Steam")
+        try expectEqual(LibrarySyncMerge.toastMessage(added: [b, c]), "Added 2 new games from Steam")
+        try expectEqual(LibrarySyncMerge.toastMessage(added: [c, d]), "Added 2 new games")
+
+        // 8. Recovery card trigger + specular rim palette.
+        try expect(LaunchRecovery.isFailure(exitCode: 1, failure: nil), "non-zero exit is a failure")
+        try expect(LaunchRecovery.isFailure(exitCode: nil, failure: "wineserver missing"), "thrown launch is a failure")
+        try expect(!LaunchRecovery.isFailure(exitCode: 0, failure: nil), "clean exit is not a failure")
+        try expect(!LaunchRecovery.isFailure(exitCode: nil, failure: nil), "unknown outcome is not a failure")
+        try expectEqual(DMSpecular.colors(dark: true).count, 2)
+        try expectEqual(DMSpecular.colors(dark: false).count, 2)
     }
 }

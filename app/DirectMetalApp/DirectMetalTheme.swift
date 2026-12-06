@@ -89,6 +89,85 @@ enum DMRadius {
     static let md: CGFloat = 10
     static let lg: CGFloat = 14
     static let xl: CGFloat = 18
+
+    /// Apple's corner-concentricity rule: a shape nested `inset` points inside a container with corner radius
+    /// `outer` uses `outer - inset`, so both curves share one centre. Never negative.
+    static func concentric(outer: CGFloat, inset: CGFloat) -> CGFloat {
+        max(outer - max(inset, 0), 0)
+    }
+}
+
+// MARK: - Motion
+
+/// Physical spring vocabulary (macOS 15 / 26 craft): every transition in the launcher uses one of these three.
+enum DMMotion {
+    /// Hover, press, toggles, star bounce.
+    static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.86)
+    /// Screen transitions, disclosure expansion, toasts.
+    static let smooth = Animation.spring(response: 0.36, dampingFraction: 0.86)
+    /// Card insertion, skeleton-to-library crossfade.
+    static let gentle = Animation.spring(response: 0.48, dampingFraction: 0.88)
+
+    /// System-wide Reduce Motion (for view-model driven state changes outside a SwiftUI environment).
+    @MainActor static var systemReduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// `withAnimation` that degrades to an instant change under Reduce Motion.
+    @MainActor static func perform(_ animation: Animation, _ body: () -> Void) {
+        if systemReduceMotion {
+            body()
+        } else {
+            withAnimation(animation, body)
+        }
+    }
+}
+
+// MARK: - Specular glass rim
+
+enum DMSpecular {
+    /// Top -> bottom rim gradient: bright catch-light fading to near-clear (Dark) or a soft shadow edge (Light).
+    static func colors(dark: Bool) -> [Color] {
+        dark ? [.white.opacity(0.22), .white.opacity(0.04)] : [.white.opacity(0.75), .black.opacity(0.08)]
+    }
+}
+
+/// Light-catching top-edge hairline: the Sequoia / Tahoe glass depth cue, built from macOS 15 primitives only.
+struct DMSpecularBorder<S: InsettableShape>: View {
+    let shape: S
+    var lineWidth: CGFloat = 1
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        shape
+            .strokeBorder(LinearGradient(colors: DMSpecular.colors(dark: colorScheme == .dark),
+                                         startPoint: .top, endPoint: .bottom),
+                          lineWidth: lineWidth)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Overlays a specular glass rim (fades in and out with `isActive`).
+    func dmSpecularRim<S: InsettableShape>(_ shape: S, isActive: Bool = true) -> some View {
+        overlay(DMSpecularBorder(shape: shape).opacity(isActive ? 1 : 0))
+    }
+}
+
+/// Pulsing emerald "live" indicator (running game, open store). Static under Reduce Motion.
+struct DMLiveDot: View {
+    var size: CGFloat = 7
+    var tone: DMTone = .success
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(tone.dot)
+            .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+            .accessibilityHidden(true)
+    }
 }
 
 enum DMSpacing {
@@ -124,14 +203,24 @@ enum DMLayout {
 struct DMCard<Content: View>: View {
     var padding: CGFloat = DMSpacing.lg
     var radius: CGFloat = DMRadius.md
+    /// Frosted `.regularMaterial` ground with a specular top rim (floating strips, banners).
+    var glass = false
     @ViewBuilder var content: Content
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(DMColor.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DMColor.hairline, lineWidth: 1))
+            .background {
+                if glass {
+                    shape.fill(.regularMaterial)
+                } else {
+                    shape.fill(DMColor.surface)
+                }
+            }
+            .overlay(shape.strokeBorder(DMColor.hairline, lineWidth: 1))
+            .dmSpecularRim(shape, isActive: glass)
     }
 }
 
@@ -362,7 +451,8 @@ struct DMValueText: View {
 
 // MARK: - Motion
 
-/// Subtle 2 pt hover lift + border brighten. Under Reduce Motion only the border changes; never tilts.
+/// Subtle 2 pt hover lift + border brighten + specular glass rim on a snappy spring.
+/// Under Reduce Motion only the border and rim change; never tilts or moves.
 struct DMHoverLiftModifier: ViewModifier {
     var cornerRadius: CGFloat = DMRadius.md
     var isActive = true
@@ -371,16 +461,61 @@ struct DMHoverLiftModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let lifted = hovering && isActive
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                shape
                     .strokeBorder(lifted ? DMColor.hairlineStrong : Color.clear, lineWidth: 1)
                     .allowsHitTesting(false)
             )
+            .dmSpecularRim(shape, isActive: lifted)
             .shadow(color: .black.opacity(lifted ? 0.16 : 0), radius: lifted ? 10 : 0, y: lifted ? 4 : 0)
             .offset(y: lifted && !reduceMotion ? -2 : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: lifted)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: lifted)
             .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Shimmer
+
+/// Translucent sweep for loading placeholders; a calm static dim under Reduce Motion.
+struct DMShimmerModifier: ViewModifier {
+    var isActive = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var phase: CGFloat = -1
+
+    func body(content: Content) -> some View {
+        if !isActive {
+            content
+        } else if reduceMotion {
+            content.opacity(0.72)
+        } else {
+            content
+                .overlay {
+                    GeometryReader { geo in
+                        let width = geo.size.width
+                        LinearGradient(
+                            colors: [.clear, .white.opacity(colorScheme == .dark ? 0.10 : 0.55), .clear],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                        .frame(width: width * 0.6)
+                        .offset(x: phase * width * 1.3)
+                        .blendMode(colorScheme == .dark ? .plusLighter : .normal)
+                    }
+                    .allowsHitTesting(false)
+                }
+                .mask(content)
+                .onAppear {
+                    withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) { phase = 1.2 }
+                }
+        }
+    }
+}
+
+extension View {
+    func dmShimmer(isActive: Bool = true) -> some View {
+        modifier(DMShimmerModifier(isActive: isActive))
     }
 }
 
@@ -430,10 +565,11 @@ private struct DMButtonBody: View {
             .background(primary ? DMColor.ctaFill : (hovering ? DMColor.surfaceRaised : DMColor.surface), in: shape)
             .overlay(shape.strokeBorder(primary ? Color.clear : (hovering ? DMColor.hairlineStrong : DMColor.hairline), lineWidth: 1))
             .brightness(primary && hovering && isEnabled ? 0.06 : 0)
+            .dmSpecularRim(shape, isActive: hovering && isEnabled)
             .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.45)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
             .contentShape(shape)
             .onHover { hovering = $0 }
     }

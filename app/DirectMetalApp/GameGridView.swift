@@ -48,6 +48,7 @@ struct GamePosterGridView: View {
 
     @AppStorage("DirectMetal.hideStoreQuickConnect") private var hideQuickConnect = false
     @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let gridColumns: [GridItem] = [
         GridItem(.adaptive(minimum: 220, maximum: 290), spacing: DMSpacing.lg),
@@ -73,14 +74,31 @@ struct GamePosterGridView: View {
         !hideQuickConnect && vm.activeStoreFilter == nil && vm.connectedPrimaryStoreCount < 2
     }
 
+    /// Which top-level state the shelf shows. The skeleton covers the first-launch scan so the Stores hub never
+    /// flashes before a library that is about to appear.
+    private enum ShelfPhase: Hashable { case syncing, onboarding, shelf }
+
+    private var phase: ShelfPhase {
+        if vm.library.isEmpty && vm.isScanning { return .syncing }
+        if vm.library.isEmpty && !vm.isFiltering { return .onboarding }
+        return .shelf
+    }
+
     var body: some View {
-        Group {
-            if vm.library.isEmpty && !vm.isFiltering {
+        ZStack {
+            switch phase {
+            case .syncing:
+                LibrarySyncSkeletonView()
+                    .transition(.opacity)
+            case .onboarding:
                 StorefrontHubView(vm: vm)
-            } else {
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
+            case .shelf:
                 shelf
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
             }
         }
+        .animation(reduceMotion ? nil : DMMotion.gentle, value: phase)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -91,17 +109,22 @@ struct GamePosterGridView: View {
                 headerBar(count: entries.count)
                 if showQuickConnect {
                     StorefrontQuickConnectStrip(vm: vm) { hideQuickConnect = true }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 if entries.isEmpty {
                     filteredEmptyState
+                        .transition(.opacity)
                 } else {
                     LazyVGrid(columns: Self.gridColumns, spacing: DMSpacing.lg + 2) {
                         ForEach(entries) { entry in
                             GamePosterCard(vm: vm, entry: entry, onSelect: onSelect)
+                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
                         }
                     }
                 }
             }
+            .animation(reduceMotion ? nil : DMMotion.gentle, value: entries.map(\.id))
+            .animation(reduceMotion ? nil : DMMotion.smooth, value: showQuickConnect)
             .padding(DMSpacing.xl)
         }
         .navigationTitle(sectionTitle)
@@ -128,6 +151,8 @@ struct GamePosterGridView: View {
                     .font(.system(size: 13, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(DMColor.inkFaint)
+                    .contentTransition(.numericText(value: Double(count)))
+                    .animation(reduceMotion ? nil : DMMotion.snappy, value: count)
             }
             Spacer(minLength: DMSpacing.sm)
             if let store = vm.activeStoreFilter, vm.storefrontStatuses[store]?.canOpenClient == true {
@@ -214,9 +239,14 @@ struct GamePosterGridView: View {
                         Button("Open \(store.shortName)") { vm.openStorefront(store) }
                             .buttonStyle(DMPrimaryButtonStyle(large: true))
                     }
-                    Button("Sync") { vm.scanLibrary() }
-                        .buttonStyle(DMSecondaryButtonStyle(large: true))
-                        .disabled(vm.isScanning)
+                    Button {
+                        vm.scanLibrary()
+                    } label: {
+                        Label("Sync", systemImage: "arrow.clockwise")
+                            .symbolEffect(.rotate, options: .repeating, isActive: vm.isScanning && !reduceMotion)
+                    }
+                    .buttonStyle(DMSecondaryButtonStyle(large: true))
+                    .disabled(vm.isScanning)
                 }
             } else {
                 Image(systemName: "magnifyingglass")
@@ -243,6 +273,7 @@ struct GamePosterCard: View {
     let onSelect: (GameLibraryEntry) -> Void
 
     @State private var isHovering = false
+    @State private var isPressed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isSelected: Bool { vm.selectedID == entry.id }
@@ -307,12 +338,20 @@ struct GamePosterCard: View {
                                lineWidth: 1)
                 .allowsHitTesting(false)
         )
+        .dmSpecularRim(shape, isActive: isHovering)
         .shadow(color: .black.opacity(isHovering ? 0.16 : 0.04), radius: isHovering ? 12 : 3, y: isHovering ? 5 : 1)
+        .scaleEffect(isPressed && !reduceMotion ? 0.985 : 1)
         .offset(y: lifted ? -2 : 0)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isHovering)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isSelected)
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: isHovering)
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: isPressed)
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: isSelected)
         .contentShape(shape)
         .onHover { isHovering = $0 }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !isPressed { isPressed = true } }
+                .onEnded { _ in isPressed = false }
+        )
         .onTapGesture {
             vm.selectedID = entry.id
             onSelect(entry)
@@ -359,6 +398,7 @@ struct GamePosterCard: View {
                 Image(systemName: entry.isFavorite ? "star.fill" : "star")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
+                    .symbolEffect(.bounce, value: entry.isFavorite)
                     .frame(width: 24, height: 24)
                     .background(.black.opacity(0.42), in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
@@ -375,7 +415,7 @@ struct GamePosterCard: View {
     private var runningBadge: some View {
         if isRunning {
             HStack(spacing: 5) {
-                DMStatusDot(tone: .success, size: 6)
+                DMLiveDot(size: 6)
                 Text("Running")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.white)

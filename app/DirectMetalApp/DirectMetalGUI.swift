@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 
 // Launcher view model. Root split view & toolbar: DirectMetalContentView.swift ·
 // Sidebar/detail/welcome: GameDetailAndSidebarViews.swift · Components: LauncherComponents.swift ·
-// Updates/runtime/cache: UpdatesAndRuntimeSheets.swift · Controllers: ControllerMappingSheet.swift
+// Updates/runtime/cache: UpdatesAndRuntimeSheets.swift · Controllers: ControllerMappingSheet.swift ·
+// Storefronts, live auto-sync, toasts & crash recovery: DirectMetalStorefrontSync.swift
 
 // MARK: - View model
 
@@ -89,7 +90,11 @@ final class DirectMetalViewModel: ObservableObject {
     // Storefronts Hub (Connect Steam, Epic Games, GOG, Battle.net, Ubisoft Connect)
     @Published var showStorefrontsView: Bool = false
     @Published var storefrontStatuses: [StorefrontKind: StorefrontStatus] = [:]
-    @Published var activeStorefrontTask: StorefrontKind? = nil
+    @Published var activeStorefrontTask: StorefrontKind? = nil {
+        didSet {
+            if activeStorefrontTask != oldValue { updateStorefrontManifestPolling() }
+        }
+    }
     @Published var storefrontTaskPhase: String = ""
     @Published var storefrontTaskFraction: Double = -1
     @Published var storefrontTaskError: String? = nil
@@ -107,8 +112,21 @@ final class DirectMetalViewModel: ObservableObject {
     var searchFocusPending = false
     /// Most recent launch per game ID, for the "Last Launch Diagnostics" drawer.
     @Published var lastLaunches: [String: LaunchDiagnostics] = [:]
+    /// Floating glass toast feedback (DirectMetalFeedbackViews.swift); auto-dismisses after 2.8 s.
+    @Published var toastCenter = DMToastCenter()
+    /// Games whose failed-launch Recovery Card the user dismissed (cleared on the next launch).
+    @Published var dismissedRecoveryIDs: Set<String> = []
+
+    // Live auto-sync state (DirectMetalStorefrontSync.swift)
+    var quietSyncThrottle = QuietSyncThrottle()
+    var quietSyncInFlight = false
+    var storefrontPollTimer: Timer?
+    var lastStoreFingerprint: String?
+    var lifecycleObservers: [NSObjectProtocol] = []
 
     private let manager = GameLibraryManager()
+    /// Shared with the storefront / live-sync extension.
+    var libraryManager: GameLibraryManager { manager }
 
     /// Community profile that seeded `entry` (for the preset pill), if any.
     func profile(for entry: GameLibraryEntry) -> GameProfile? {
@@ -129,6 +147,7 @@ final class DirectMetalViewModel: ObservableObject {
             scanLibrary()
         }
         prewarmSelectedPrefix()
+        startLiveLibrarySync()
     }
 
     // MARK: Derived state
@@ -217,8 +236,11 @@ final class DirectMetalViewModel: ObservableObject {
             statusMessage = res.isMember
                 ? "Added \(entry.title) to “\(res.collection.name)”."
                 : "Removed \(entry.title) from “\(res.collection.name)”."
+            showToast(res.isMember ? "Added to “\(res.collection.name)”" : "Removed from “\(res.collection.name)”",
+                      systemImage: res.isMember ? "folder.fill.badge.plus" : "folder.badge.minus", tone: .neutral)
         } catch {
             statusMessage = "Could not update collection: \(error.localizedDescription)"
+            showToast("Couldn’t update collection", systemImage: "exclamationmark.triangle.fill", tone: .warning)
         }
     }
 
@@ -350,6 +372,7 @@ final class DirectMetalViewModel: ObservableObject {
         pb.clearContents()
         pb.setString(diagnostics.markdownReport, forType: .string)
         statusMessage = "Copied \(diagnostics.title) launch diagnostics — paste it into a GitHub issue."
+        showToast("Copied launch diagnostics", systemImage: "doc.on.doc.fill", tone: .accent)
     }
 
     // MARK: Per-game settings (auto-persisted)
@@ -400,6 +423,8 @@ final class DirectMetalViewModel: ObservableObject {
         let nowFav = !(library.first(where: { $0.id == entry.id })?.isFavorite ?? entry.isFavorite)
         update(entry.id) { $0.isFavorite = nowFav }
         statusMessage = nowFav ? "Pinned \(entry.title) to Favorites." : "Removed \(entry.title) from Favorites."
+        showToast(nowFav ? "Added to Favorites" : "Removed from Favorites",
+                  systemImage: nowFav ? "star.fill" : "star.slash", tone: nowFav ? .accent : .neutral)
     }
 
     // MARK: Library actions
@@ -431,9 +456,12 @@ final class DirectMetalViewModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = GameLibraryManager().scanKnownLocations(extraDirs: extraDirs)
             DispatchQueue.main.async {
-                self.isScanning = false
                 GameArtworkManager.shared.invalidate()
-                self.library = result
+                // One spring transaction: the skeleton cross-fades into the shelf and new cards settle in.
+                DMMotion.perform(DMMotion.gentle) {
+                    self.isScanning = false
+                    self.library = result
+                }
                 let added = result.filter { !before.contains($0.id) }
                 if let first = added.first, !extraDirs.isEmpty || self.selectedID == nil {
                     self.selectedID = first.id
@@ -443,6 +471,9 @@ final class DirectMetalViewModel: ObservableObject {
                 self.statusMessage = added.isEmpty
                     ? "Library up to date (\(result.count) game\(result.count == 1 ? "" : "s"))."
                     : "Synced \(added.count) new game\(added.count == 1 ? "" : "s") (\(result.count) total)."
+                if !added.isEmpty, !before.isEmpty || !extraDirs.isEmpty {
+                    self.showToast(LibrarySyncMerge.toastMessage(added: added), systemImage: "sparkles", tone: .success)
+                }
                 self.refreshStorefronts()
             }
         }
@@ -455,6 +486,7 @@ final class DirectMetalViewModel: ObservableObject {
             searchText = ""
             let apis = entry.detectedAPIs.isEmpty ? "Win32" : entry.detectedAPIs.joined(separator: " + ")
             statusMessage = "Added \(entry.title) — \(entry.architecture) (\(apis)); zero-config Metal pipeline ready."
+            showToast("Added \(entry.title)", systemImage: "plus.circle.fill", tone: .success)
         } catch {
             statusMessage = "Could not add \(URL(fileURLWithPath: path).lastPathComponent): \(error)"
         }
@@ -511,9 +543,12 @@ final class DirectMetalViewModel: ObservableObject {
             return i > 0 ? ordered[i - 1].id : nil
         }()
         if manager.remove(idOrTitle: entry.id) {
-            library = manager.load()
-            selectedID = nextID
+            DMMotion.perform(DMMotion.gentle) {
+                library = manager.load()
+                selectedID = nextID
+            }
             statusMessage = "Removed \(entry.title) from the library (prefix and shader cache kept)."
+            showToast("Removed \(entry.title)", systemImage: "trash.fill", tone: .neutral)
         }
     }
 
@@ -537,8 +572,10 @@ final class DirectMetalViewModel: ObservableObject {
             let res = try ShortcutExporter.exportAppBundle(for: entry, into: targetDir, overwrite: true)
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: res.outputPath)])
             statusMessage = "Created Spotlight/Dock shortcut for \(entry.title) in ~/Applications/DirectMetal Games."
+            showToast("Dock shortcut created", systemImage: "arrow.up.forward.app.fill", tone: .success)
         } catch {
             statusMessage = "Could not create shortcut for \(entry.title): \(error)"
+            showToast("Couldn’t create shortcut", systemImage: "exclamationmark.triangle.fill", tone: .warning)
         }
     }
 
@@ -614,6 +651,7 @@ final class DirectMetalViewModel: ObservableObject {
         }
         manager.recordLaunch(id: current.id)
         reloadLibrary()
+        dismissedRecoveryIDs.remove(current.id)
         runningGameID = current.id
         statusMessage = "Launching \(current.title) — cloning APFS prefix “\(current.launchPrefixName)” & starting DirectMetal…"
         let startedAt = Date()
@@ -662,6 +700,8 @@ final class DirectMetalViewModel: ObservableObject {
                     self.runningGameID = nil
                     self.lastLaunches[current.id] = diagnostics
                     self.statusMessage = "Launch failed: \(error)"
+                    self.showToast("Couldn’t start \(current.title)", systemImage: "exclamationmark.triangle.fill",
+                                   tone: .danger)
                 }
             }
         }
@@ -681,156 +721,6 @@ final class DirectMetalViewModel: ObservableObject {
             guard FileManager.default.fileExists(atPath: prefix.path) else { return }
             WineserverPool.warm(prefixURL: prefix, wineserverBin: ws, persistSeconds: 180)
         }
-    }
-
-    // MARK: Storefront Connections & Consumer Presets
-
-    func refreshStorefronts() {
-        let snapshot = library
-        DispatchQueue.global(qos: .userInitiated).async {
-            let detected = StorefrontConnectionManager.detectAll(library: snapshot)
-            DispatchQueue.main.async {
-                self.storefrontStatuses = detected
-            }
-        }
-    }
-
-    func openStorefrontsHub() {
-        showStorefrontsView = true
-    }
-
-    func selectLibraryHome() {
-        showStorefrontsView = false
-        showGalleryView = true
-        activeStoreFilter = nil
-        activeCollectionID = nil
-        libraryFilter = .all
-    }
-
-    func selectFavoritesView() {
-        showStorefrontsView = false
-        showGalleryView = true
-        activeStoreFilter = nil
-        activeCollectionID = nil
-        libraryFilter = .favorites
-    }
-
-    func selectStorefrontFilter(_ kind: StorefrontKind) {
-        let status = storefrontStatuses[kind]
-        if status?.isConnected == true || storeGameCount(kind) > 0 {
-            showStorefrontsView = false
-            showGalleryView = true
-            activeCollectionID = nil
-            libraryFilter = .all
-            activeStoreFilter = kind
-        } else {
-            showStorefrontsView = true
-        }
-    }
-
-    func connectStorefront(_ kind: StorefrontKind) {
-        guard activeStorefrontTask == nil else { return }
-        guard let paths = runtimePaths else {
-            storefrontTaskError = StorefrontConnectionError.runtimeMissing.localizedDescription
-            statusMessage = "Install the runtime first to connect \(kind.displayName)."
-            return
-        }
-        // If already installed in a managed prefix, launch it directly for login/downloads!
-        if let st = storefrontStatuses[kind], st.canOpenClient {
-            openStorefront(kind)
-            return
-        }
-        activeStorefrontTask = kind
-        storefrontTaskPhase = "Preparing \(kind.displayName)…"
-        storefrontTaskFraction = 0.05
-        storefrontTaskError = nil
-        statusMessage = "Connecting \(kind.displayName)…"
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                let exe = try StorefrontConnectionManager.downloadAndInstall(kind, paths: paths) { phase, frac in
-                    DispatchQueue.main.async {
-                        self.storefrontTaskPhase = phase
-                        self.storefrontTaskFraction = frac
-                        self.statusMessage = phase
-                    }
-                }
-                DispatchQueue.main.async {
-                    self.storefrontTaskPhase = "Opening \(kind.displayName) — sign in to install games…"
-                    self.storefrontTaskFraction = 1.0
-                    self.refreshStorefronts()
-                    self.refreshPrefixes()
-                }
-                _ = try? StorefrontConnectionManager.launchClient(
-                    kind,
-                    clientExe: exe,
-                    prefixName: kind.managedPrefixName,
-                    paths: paths
-                )
-                DispatchQueue.main.async {
-                    self.activeStorefrontTask = nil
-                    self.storefrontTaskPhase = ""
-                    self.storefrontTaskFraction = -1
-                    self.statusMessage = "\(kind.displayName) connected. Syncing games…"
-                    self.scanLibrary()
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    self.activeStorefrontTask = nil
-                    self.storefrontTaskPhase = ""
-                    self.storefrontTaskFraction = -1
-                    self.storefrontTaskError = error.localizedDescription
-                    self.statusMessage = "Could not connect \(kind.displayName): \(error.localizedDescription)"
-                }
-            }
-        }
-    }
-
-    func openStorefront(_ kind: StorefrontKind) {
-        guard activeStorefrontTask == nil else { return }
-        guard let paths = runtimePaths else {
-            statusMessage = "Install the runtime first to open \(kind.displayName)."
-            return
-        }
-        guard let st = storefrontStatuses[kind], let exe = st.clientExecutable, let prefix = st.prefixName else {
-            connectStorefront(kind)
-            return
-        }
-        activeStorefrontTask = kind
-        storefrontTaskPhase = "\(kind.displayName) is open — games sync automatically when closed"
-        storefrontTaskFraction = -1
-        storefrontTaskError = nil
-        statusMessage = "Opening \(kind.displayName)…"
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            _ = try? StorefrontConnectionManager.launchClient(kind, clientExe: exe, prefixName: prefix, paths: paths)
-            DispatchQueue.main.async {
-                self.activeStorefrontTask = nil
-                self.storefrontTaskPhase = ""
-                self.statusMessage = "Syncing \(kind.displayName) library…"
-                self.scanLibrary()
-            }
-        }
-    }
-
-    func applySimplePreset(_ preset: SimpleQualityPreset, for entry: GameLibraryEntry) {
-        update(entry.id) { e in
-            switch preset {
-            case .auto:
-                e.perfProfile = .balanced
-                e.upscaleMode = "off"
-                e.retinaMode = true
-            case .balanced:
-                e.perfProfile = .balanced
-                e.upscaleMode = "quality"
-                e.retinaMode = true
-            case .performance:
-                e.perfProfile = .ultra
-                e.upscaleMode = "performance"
-                e.retinaMode = true
-            }
-        }
-        statusMessage = "Set \(entry.title) to \(preset.rawValue) preset."
     }
 
     // MARK: Attestation
