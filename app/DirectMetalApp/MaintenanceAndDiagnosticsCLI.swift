@@ -5,7 +5,7 @@ import Foundation
 
 func runPrefixCLI(args: [String]) -> Int32 {
     guard let sub = args.first else {
-        fputs("error: prefix requires subcommand (list|stats|prune|create|reset|delete|inspect-reg|export-saves|import-saves)\n", stderr)
+        fputs("error: prefix requires subcommand (list|stats|prune|create|reset|delete|inspect-reg|set-reg|export-saves|import-saves|list-saves|verify-saves)\n", stderr)
         return 1
     }
     let rest = Array(args.dropFirst())
@@ -178,6 +178,108 @@ func runPrefixCLI(args: [String]) -> Int32 {
             fputs("prefix inspect-reg failed: \(error.localizedDescription)\n", stderr)
             return 1
         }
+
+    case "set-reg", "tune-reg":
+        let asJSON = rest.contains("--json")
+        guard let name = rest.first, !name.hasPrefix("-"), !name.isEmpty else {
+            fputs("error: prefix set-reg requires <prefix_name> (--dpi <72..384> | --desktop <WxH|off> | --dll <name=mode|name-> | --audio <driver|off>) [--json]\n", stderr)
+            return 1
+        }
+        var results: [PrefixRegistryEditResult] = []
+        var idx = 1
+        do {
+            while idx < rest.count {
+                let arg = rest[idx]
+                if arg == "--json" {
+                    idx += 1
+                } else if arg == "--dpi", idx + 1 < rest.count {
+                    guard let dpi = Int(rest[idx + 1]) else {
+                        throw PrefixRegistryTunerError.invalidValue("Invalid integer for --dpi: '\(rest[idx + 1])'")
+                    }
+                    results.append(try PrefixRegistryTuner.setLogPixelsDPI(dpi, prefixName: name, prefixManager: mgr))
+                    idx += 2
+                } else if arg == "--desktop", idx + 1 < rest.count {
+                    let raw = rest[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                    let resOpt: String? = (raw.lowercased() == "off" || raw.lowercased() == "none" || raw.isEmpty) ? nil : raw
+                    results.append(contentsOf: try PrefixRegistryTuner.setVirtualDesktop(resolution: resOpt, prefixName: name, prefixManager: mgr))
+                    idx += 2
+                } else if arg == "--dll", idx + 1 < rest.count {
+                    let spec = rest[idx + 1]
+                    if spec.hasSuffix("-") && !spec.contains("=") {
+                        let dll = String(spec.dropLast())
+                        results.append(try PrefixRegistryTuner.setDllOverride(dll: dll, mode: nil, prefixName: name, prefixManager: mgr))
+                    } else if let eq = spec.firstIndex(of: "=") {
+                        let dll = String(spec[..<eq])
+                        let mode = String(spec[spec.index(after: eq)...])
+                        results.append(try PrefixRegistryTuner.setDllOverride(dll: dll, mode: mode, prefixName: name, prefixManager: mgr))
+                    } else {
+                        throw PrefixRegistryTunerError.invalidValue("Expected --dll <name=mode> or --dll <name-> (got '\(spec)')")
+                    }
+                    idx += 2
+                } else if arg == "--audio", idx + 1 < rest.count {
+                    let raw = rest[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                    let drvOpt: String? = (raw.lowercased() == "reset" || raw.lowercased() == "default") ? nil : (raw.lowercased() == "off" ? "" : raw)
+                    results.append(try PrefixRegistryTuner.setAudioDriver(drvOpt, prefixName: name, prefixManager: mgr))
+                    idx += 2
+                } else {
+                    throw PrefixRegistryTunerError.invalidValue("Unknown or incomplete option: '\(arg)'")
+                }
+            }
+            guard !results.isEmpty else {
+                fputs("error: prefix set-reg requires at least one of --dpi, --desktop, --dll, or --audio\n", stderr)
+                return 1
+            }
+            if asJSON {
+                printLibraryJSON(results)
+            } else {
+                print(PrefixRegistryTuner.formatText(results))
+            }
+            return 0
+        } catch {
+            fputs("prefix set-reg failed: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+
+    case "list-saves":
+        let asJSON = rest.contains("--json")
+        var dirURL = SaveBackupInspector.defaultBackupsDirectory
+        var prefixFilter: String? = nil
+        var idx = 0
+        while idx < rest.count {
+            if rest[idx] == "--prefix", idx + 1 < rest.count {
+                prefixFilter = rest[idx + 1]
+                idx += 2
+            } else if rest[idx] == "--dir", idx + 1 < rest.count {
+                dirURL = URL(fileURLWithPath: (rest[idx + 1] as NSString).expandingTildeInPath, isDirectory: true)
+                idx += 2
+            } else {
+                idx += 1
+            }
+        }
+        let entries = SaveBackupInspector.listBackups(in: dirURL, prefixFilter: prefixFilter)
+        if asJSON {
+            printLibraryJSON(entries)
+        } else {
+            print(SaveBackupInspector.formatListText(entries))
+        }
+        return 0
+
+    case "verify-saves":
+        let asJSON = rest.contains("--json")
+        let manifestOnly = rest.contains("--manifest-only")
+        let positional = rest.filter { !$0.hasPrefix("--") }
+        guard let archivePath = positional.first, !archivePath.isEmpty else {
+            fputs("error: prefix verify-saves requires <backup.tar.gz> [--manifest-only] [--json]\n", stderr)
+            return 1
+        }
+        let archiveURL = URL(fileURLWithPath: (archivePath as NSString).expandingTildeInPath)
+        let report = SaveBackupInspector.verifyArchive(at: archiveURL, verifyChecksums: !manifestOnly)
+        if asJSON {
+            printLibraryJSON(report)
+        } else {
+            print(SaveBackupInspector.formatVerificationText(report))
+        }
+        return report.isValid ? 0 : 2
 
     default:
         fputs("unknown prefix subcommand: \(sub)\n", stderr)

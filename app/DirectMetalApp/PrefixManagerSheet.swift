@@ -85,6 +85,7 @@ struct PrefixManagerSheet: View {
     @State private var statusBanner: PrefixStatusBanner?
     @State private var pendingReset: PrefixManager.PrefixStat?
     @State private var pendingDelete: PrefixManager.PrefixStat?
+    @State private var inspectingRegistryStat: PrefixManager.PrefixStat?
     @State private var showPruneConfirm: Bool = false
 
     private var isMutating: Bool { busyPrefixName != nil }
@@ -202,6 +203,9 @@ struct PrefixManagerSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This permanently removes \(orphanedStats.count) prefix\(orphanedStats.count == 1 ? "" : "es") (\(PrefixDisplayFormat.logicalSize(orphanedLogicalBytes)) logical) not referenced by any game in your library. The “default” prefix and any prefix with a running wineserver are always preserved.")
+        }
+        .sheet(item: $inspectingRegistryStat) { stat in
+            PrefixRegistrySheet(stat: stat)
         }
     }
 
@@ -435,6 +439,7 @@ struct PrefixManagerSheet: View {
                             mutationsDisabled: vm.isRunning || isMutating,
                             gameRunning: vm.isRunning,
                             onReveal: { revealPrefixInFinder(stat) },
+                            onInspectRegistry: { inspectingRegistryStat = stat },
                             onExportSaves: { exportPrefixSaves(stat) },
                             onImportSaves: { importPrefixSaves(stat) },
                             onReset: { pendingReset = stat },
@@ -741,6 +746,7 @@ private struct PrefixStatRow: View {
     let mutationsDisabled: Bool
     let gameRunning: Bool
     let onReveal: () -> Void
+    let onInspectRegistry: () -> Void
     let onExportSaves: () -> Void
     let onImportSaves: () -> Void
     let onReset: () -> Void
@@ -836,6 +842,14 @@ private struct PrefixStatRow: View {
                     }
                     .controlSize(.small)
                     .help("Reveal “\(stat.name)” in Finder")
+
+                    Button {
+                        onInspectRegistry()
+                    } label: {
+                        Image(systemName: "doc.text.magnifyingglass")
+                    }
+                    .controlSize(.small)
+                    .help("Inspect Wine registry hives (user.reg & system.reg) for “\(stat.name)”")
 
                     Menu {
                         Button {

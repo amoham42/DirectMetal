@@ -404,6 +404,12 @@ struct DirectMetalTests {
             ("PrefixRegistryInspector: zero-spawn user.reg/system.reg parsing, DPI, overrides & redaction", {
                 try testPrefixRegistryInspector(tempRoot: tempRoot)
             }),
+            ("PrefixRegistryTuner: atomic DPI, virtual desktop, DLL override, audio & CRLF/BOM preservation", {
+                try testPrefixRegistryTuner(tempRoot: tempRoot)
+            }),
+            ("SaveBackupInspector: archive discovery, manifest streaming, SHA-256 verify & tamper detection", {
+                try testSaveBackupInspector(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3048,5 +3054,109 @@ struct DirectMetalTests {
         try expect(!text.contains(tempRoot.path), "text report should redact home directory")
         let md = PrefixRegistryInspector.formatMarkdown(summary, home: tempRoot.path)
         try expect(md.contains("| Field | Value |") && md.contains("| DLL | Override |"), "markdown report should emit summary and DLL override tables")
+    }
+
+    private static func testPrefixRegistryTuner(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let prefixDir = tempRoot.appendingPathComponent("reg_tune_prefix", isDirectory: true)
+        try fm.createDirectory(at: prefixDir, withIntermediateDirectories: true)
+
+        // Seed a UTF-8 BOM + CRLF user.reg with comments, timestamp, and multi-line hex continuation
+        let seedReg = "WINE REGISTRY Version 2\r\n;; Preserve me\r\n\r\n[Control Panel\\\\Desktop] 1732700001\r\n\"Wallpaper\"=\"\"\r\n\"HexBlob\"=hex:01,02,\\\r\n  03,04\r\n"
+        var bomData = Data([0xEF, 0xBB, 0xBF])
+        bomData.append(Data(seedReg.utf8))
+        let userRegURL = prefixDir.appendingPathComponent("user.reg")
+        try bomData.write(to: userRegURL)
+
+        // Invalid DPI rejected
+        var caughtBadDPI = false
+        do { _ = try PrefixRegistryTuner.setLogPixelsDPI(500, in: prefixDir) } catch PrefixRegistryTunerError.invalidValue { caughtBadDPI = true }
+        try expectEqual(caughtBadDPI, true, "out-of-range DPI should throw invalidValue")
+
+        // Apply DPI, Virtual Desktop, DLL override, and Audio Driver
+        let dpiRes = try PrefixRegistryTuner.setLogPixelsDPI(192, in: prefixDir, prefixName: "TuneTest")
+        try expectEqual(dpiRes.changed, true)
+        try expectEqual(dpiRes.newValue, "dword:000000c0")
+        let dpiRepeat = try PrefixRegistryTuner.setLogPixelsDPI(192, in: prefixDir, prefixName: "TuneTest")
+        try expectEqual(dpiRepeat.changed, false, "repeat DPI write should be idempotent")
+
+        let deskRes = try PrefixRegistryTuner.setVirtualDesktop(resolution: "1920x1080", in: prefixDir, prefixName: "TuneTest")
+        try expectEqual(deskRes.count, 2)
+        let dllRes = try PrefixRegistryTuner.setDllOverride(dll: "d3d12.dll", mode: "Native,Builtin", in: prefixDir, prefixName: "TuneTest")
+        try expectEqual(dllRes.key, "d3d12", ".dll suffix should be stripped")
+        try expectEqual(dllRes.newValue, "\"native,builtin\"")
+        _ = try PrefixRegistryTuner.setAudioDriver("coreaudio", in: prefixDir, prefixName: "TuneTest")
+
+        // Verify BOM, CRLF, comments & multi-line hex survived untouched, AND cross-verify with PrefixRegistryInspector!
+        let finalRaw = try Data(contentsOf: userRegURL)
+        try expect(finalRaw.starts(with: [0xEF, 0xBB, 0xBF]), "UTF-8 BOM must be preserved")
+        let finalText = String(decoding: finalRaw.dropFirst(3), as: UTF8.self)
+        try expect(finalText.contains("\r\n"), "CRLF line endings must be preserved")
+        try expect(finalText.contains(";; Preserve me") && finalText.contains("03,04"), "comments and multi-line hex must survive")
+
+        let inspected = try PrefixRegistryInspector.inspect(prefixURL: prefixDir, prefixName: "TuneTest")
+        try expectEqual(inspected.logPixelsDPI, 192)
+        try expectEqual(inspected.virtualDesktopName, "Default")
+        try expectEqual(inspected.virtualDesktopResolution, "1920x1080")
+        try expectEqual(inspected.audioDriver, "coreaudio")
+        try expectEqual(inspected.dllOverrides["d3d12"], "native,builtin")
+
+        // Delete DLL override & disable virtual desktop
+        let delRes = try PrefixRegistryTuner.setDllOverride(dll: "d3d12", mode: nil, in: prefixDir, prefixName: "TuneTest")
+        try expectEqual(delRes.changed, true)
+        _ = try PrefixRegistryTuner.setVirtualDesktop(resolution: nil, in: prefixDir, prefixName: "TuneTest")
+        let afterDelete = try PrefixRegistryInspector.inspect(prefixURL: prefixDir, prefixName: "TuneTest")
+        try expectNil(afterDelete.dllOverrides["d3d12"])
+        try expectNil(afterDelete.virtualDesktopName)
+        try expect(PrefixRegistryTuner.formatText([dpiRes, delRes]).contains("TuneTest"), "formatText should include prefix name")
+    }
+
+    private static func testSaveBackupInspector(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let prefixRoot = tempRoot.appendingPathComponent("save_inspect_prefixes", isDirectory: true)
+        let backupsDir = tempRoot.appendingPathComponent("save_inspect_backups", isDirectory: true)
+        try fm.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+
+        let pMgr = PrefixManager(prefixRoot: prefixRoot)
+        let hadesSaveDir = pMgr.prefixURL(named: "Hades").appendingPathComponent("drive_c/users/steamuser/Documents/Saved Games/Hades", isDirectory: true)
+        try fm.createDirectory(at: hadesSaveDir, withIntermediateDirectories: true)
+        try Data("hades-save-payload-12345".utf8).write(to: hadesSaveDir.appendingPathComponent("Profile1.sav"))
+
+        let goodArchive = backupsDir.appendingPathComponent("Hades-20261206.dmsaves.tar.gz")
+        _ = try SaveBackupManager.exportSaves(prefixName: "Hades", to: goodArchive.path, prefixManager: pMgr)
+
+        // Also drop a corrupted archive alongside the valid one
+        let corruptArchive = backupsDir.appendingPathComponent("Corrupt.dmsaves.tar.gz")
+        try Data("not-a-gzip-stream".utf8).write(to: corruptArchive)
+
+        // listBackups discovers both without throwing, marks valid vs invalid, and supports prefixFilter
+        let allEntries = SaveBackupInspector.listBackups(in: backupsDir)
+        try expectEqual(allEntries.count, 2)
+        let validEntries = allEntries.filter(\.manifestValid)
+        let invalidEntries = allEntries.filter { !$0.manifestValid }
+        try expectEqual(validEntries.count, 1)
+        try expectEqual(invalidEntries.count, 1)
+        try expectEqual(validEntries[0].prefixName, "Hades")
+        try expectEqual(validEntries[0].fileCount, 1)
+
+        let filtered = SaveBackupInspector.listBackups(in: backupsDir, prefixFilter: "hades")
+        try expectEqual(filtered.count, 1)
+
+        // Full SHA-256 verification passes on valid archive and fails gracefully on corrupt archive
+        let okReport = SaveBackupInspector.verifyArchive(at: goodArchive, verifyChecksums: true)
+        try expectEqual(okReport.isValid, true)
+        try expectEqual(okReport.verifiedFileCount, 1)
+        try expectEqual(okReport.checkedHashes, true)
+        try expect(okReport.issues.isEmpty, "valid save archive should report zero issues")
+
+        let badReport = SaveBackupInspector.verifyArchive(at: corruptArchive, verifyChecksums: true)
+        try expectEqual(badReport.isValid, false)
+        try expect(!badReport.issues.isEmpty, "corrupt save archive should report at least one issue")
+
+        // Formatters redact home path
+        let listText = SaveBackupInspector.formatListText(allEntries, home: tempRoot.path)
+        try expect(listText.contains("Hades-20261206.dmsaves.tar.gz") && !listText.contains(tempRoot.path), "list text should redact home")
+        let verifyText = SaveBackupInspector.formatVerificationText(okReport, home: tempRoot.path)
+        try expect(verifyText.contains("VALID") && !verifyText.contains(tempRoot.path), "verify text should show VALID and redact home")
     }
 }

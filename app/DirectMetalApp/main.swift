@@ -21,10 +21,16 @@ private func printUsage() {
       DirectMetal prefix delete <name>   Delete an APFS CoW prefix
       DirectMetal prefix inspect-reg <name> [--json|--markdown]
                                          Read-only inspect Wine user.reg & system.reg (Windows version, DPI, DLL overrides)
+      DirectMetal prefix set-reg <name> [--dpi <72..384>] [--desktop <WxH|off>] [--dll <k=v|k->] [--audio <drv|off>] [--json]
+                                         Atomically tune Wine user.reg without spawning regedit.exe
       DirectMetal prefix export-saves <name> <out.tar.gz>
                                          Export SHA-256 verified Windows save data from a prefix
       DirectMetal prefix import-saves <archive.tar.gz> <name>
                                          Verify SHA-256 and restore save data into a prefix
+      DirectMetal prefix list-saves [--prefix <name>] [--dir <path>] [--json]
+                                         Browse local save backup archives & manifest metadata
+      DirectMetal prefix verify-saves <archive.tar.gz> [--manifest-only] [--json]
+                                         Verify save backup archive manifest & SHA-256 checksums without touching prefixes
       DirectMetal cache status           Show pre-compiled shader cache stats
       DirectMetal cache list [--json]    List local shader cache directories and host-key match status
       DirectMetal cache prune [--dry-run] [--json]

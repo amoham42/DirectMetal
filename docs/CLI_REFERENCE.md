@@ -66,8 +66,11 @@ DM="/Applications/DirectMetal-Lite.app/Contents/MacOS/DirectMetal"
 | `DirectMetal prefix prune [--dry-run] [--json]` | Safely remove orphaned APFS prefixes not referenced by any library game (always preserves `default` and active `wineserver` prefixes). |
 | `DirectMetal prefix create\|reset\|delete <name>` | Create, reset from the golden base prefix, or delete a managed APFS prefix. |
 | `DirectMetal prefix inspect-reg <name> [--json\|--markdown]` | Zero-spawn, read-only inspection of Wine `user.reg` & `system.reg` (Windows version, Retina LogPixels DPI, virtual desktop, audio driver, DLL overrides, and warnings). |
+| `DirectMetal prefix set-reg <name> [--dpi N] [--desktop WxH\|off] [--dll k=v\|k-] [--audio drv\|off] [--json]` | Zero-spawn, atomic `user.reg` quick-tuner preserving BOM, CRLF/LF, timestamps, and unrelated keys without launching `regedit.exe`. |
 | `DirectMetal prefix export-saves <name> <out.tar.gz> [--json]` | Export Windows save data (`Documents`, `Saved Games`, `AppData`) from a prefix into a SHA-256 verified `.tar.gz` archive. |
 | `DirectMetal prefix import-saves <name> <backup.tar.gz> [--json]` | SHA-256 verify and atomically restore a save backup archive into a managed prefix (rejects path traversal and symlinks). |
+| `DirectMetal prefix list-saves [--prefix <name>] [--dir <path>] [--json]` | List local `.dmsaves.tar.gz` / `.tar.gz` save archives sorted newest-first with manifest metadata and validity status. |
+| `DirectMetal prefix verify-saves <backup.tar.gz> [--manifest-only] [--json]` | Read-only verification of a save backup archive's manifest, path safety, regular file types, and SHA-256 checksums without touching any prefix. |
 | `DirectMetal server status\|stop` | Inspect or gracefully stop the background warm `wineserver` pool. |
 
 ---
