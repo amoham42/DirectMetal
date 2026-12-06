@@ -1,6 +1,6 @@
 cask "directmetal" do
-  version "1.2.0"
-  sha256 "278354945984006f0512502d11f2a250d5759afa25587150bda0df3b01f65719"
+  version "1.3.0"
+  sha256 "a2344636b8b69a30f014475c846c479ff5c15dbf4cd8a110bac6666133e86387"
 
   url "https://github.com/amoham42/DirectMetal/releases/download/v#{version}/DirectMetal-Lite-macOS-arm64.dmg"
   name "DirectMetal"
