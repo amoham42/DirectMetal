@@ -48,6 +48,7 @@ private enum RegistryDisplayFormat {
 struct PrefixRegistrySheet: View {
     let prefixName: String
     let prefixURL: URL
+    let isGameRunning: Bool
 
     @Environment(\.dismiss) private var dismiss
 
@@ -55,18 +56,28 @@ struct PrefixRegistrySheet: View {
     @State private var loadError: Error?
     @State private var hasLoaded = false
     @State private var isLoading = false
+    @State private var isMutating = false
     @State private var loadGeneration = 0
     @State private var copiedMarkdown = false
     @State private var copyGeneration = 0
     @State private var dllSearchText = ""
+    @State private var newDllName = ""
+    @State private var newDllMode = "native,builtin"
+    @State private var tuneStatusMessage: String?
+    @State private var tuneStatusIsError = false
 
-    init(prefixName: String, prefixURL: URL) {
+    init(prefixName: String, prefixURL: URL, isGameRunning: Bool = false) {
         self.prefixName = prefixName
         self.prefixURL = prefixURL
+        self.isGameRunning = isGameRunning
     }
 
-    init(stat: PrefixManager.PrefixStat) {
-        self.init(prefixName: stat.name, prefixURL: URL(fileURLWithPath: stat.path, isDirectory: true))
+    init(stat: PrefixManager.PrefixStat, isGameRunning: Bool = false) {
+        self.init(
+            prefixName: stat.name,
+            prefixURL: URL(fileURLWithPath: stat.path, isDirectory: true),
+            isGameRunning: isGameRunning
+        )
     }
 
     private var showDLLSearchField: Bool { (summary?.dllOverrides.count ?? 0) >= 6 }
@@ -167,8 +178,10 @@ struct PrefixRegistrySheet: View {
         } else if let summary {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if let msg = tuneStatusMessage { tuneStatusBanner(msg, isError: tuneStatusIsError) }
                     if !summary.warnings.isEmpty { warningsBanner(summary.warnings) }
                     overviewGrid(summary)
+                    if summary.hasUserReg { quickTuneCard(summary) }
                     hiveSizesCard(summary)
                     dllOverridesCard(summary)
                 }
@@ -328,6 +341,19 @@ struct PrefixRegistrySheet: View {
                                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                                 Spacer(minLength: 8)
                                 pillBadge(pill.label, color: pill.color, monospaced: true)
+                                if summary.hasUserReg {
+                                    Button {
+                                        applyTune(label: "Removed DLL override \(item.name)") {
+                                            _ = try PrefixRegistryTuner.setDllOverride(dll: item.name, mode: nil, in: prefixURL, prefixName: prefixName)
+                                        }
+                                    } label: {
+                                        Image(systemName: "minus.circle")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(isGameRunning || isMutating)
+                                    .help("Remove “\(item.name)” DLL override from user.reg")
+                                }
                             }
                             .padding(.vertical, 6)
                         }
@@ -426,6 +452,139 @@ struct PrefixRegistrySheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             guard gen == self.copyGeneration else { return }
             copiedMarkdown = false
+        }
+    }
+
+    // MARK: Quick Tune Registry (Zero-Spawn Atomic Edits)
+
+    private func tuneStatusBanner(_ message: String, isError: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isError ? "xmark.octagon.fill" : "checkmark.circle.fill")
+                .foregroundStyle(isError ? .red : .green)
+            Text(LaunchDiagnostics.redactHome(message))
+                .font(.caption.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button { tuneStatusMessage = nil } label: {
+                Image(systemName: "xmark").font(.caption2).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background((isError ? Color.red : Color.green).opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder((isError ? Color.red : Color.green).opacity(0.28)))
+    }
+
+    private func quickTuneCard(_ summary: PrefixRegistrySummary) -> some View {
+        let tuneDisabled = isGameRunning || isMutating
+        let dpiPresets: [(dpi: Int, label: String)] = [(96, "96 (1×)"), (144, "144 (1.5×)"), (192, "192 (2×)")]
+        let desktopPresets: [(res: String?, label: String)] = [
+            (nil, "Off"), ("1280x720", "720p"), ("1920x1080", "1080p"), ("2560x1440", "1440p"),
+        ]
+
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text("Retina DPI").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 96, alignment: .leading)
+                    ForEach(dpiPresets, id: \.dpi) { preset in
+                        let active = summary.logPixelsDPI == preset.dpi
+                        Button(preset.label) {
+                            applyTune(label: "Set LogPixels DPI to \(preset.dpi) in user.reg") {
+                                _ = try PrefixRegistryTuner.setLogPixelsDPI(preset.dpi, in: prefixURL, prefixName: prefixName)
+                            }
+                        }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
+                        .tint(active ? .accentColor : nil)
+                        .disabled(tuneDisabled)
+                    }
+                    Spacer()
+                }
+
+                HStack(spacing: 8) {
+                    Text("Virtual Desktop").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 96, alignment: .leading)
+                    ForEach(desktopPresets, id: \.label) { preset in
+                        let active = (preset.res == nil && summary.virtualDesktopName == nil)
+                            || (preset.res != nil && summary.virtualDesktopName != nil && summary.virtualDesktopResolution == preset.res)
+                        Button(preset.label) {
+                            let label = preset.res.map { "Enabled virtual desktop (\($0))" } ?? "Disabled virtual desktop"
+                            applyTune(label: label) {
+                                _ = try PrefixRegistryTuner.setVirtualDesktop(resolution: preset.res, in: prefixURL, prefixName: prefixName)
+                            }
+                        }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
+                        .tint(active ? .accentColor : nil)
+                        .disabled(tuneDisabled)
+                    }
+                    Spacer()
+                }
+
+                Divider()
+
+                HStack(spacing: 8) {
+                    Text("Add Override").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 96, alignment: .leading)
+                    TextField("DLL name (e.g. d3d12, nvapi64)", text: $newDllName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption.monospaced())
+                        .disabled(tuneDisabled)
+                    Picker("", selection: $newDllMode) {
+                        Text("native,builtin").tag("native,builtin")
+                        Text("native").tag("native")
+                        Text("builtin").tag("builtin")
+                        Text("builtin,native").tag("builtin,native")
+                        Text("Disabled").tag("")
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 120)
+                    .disabled(tuneDisabled)
+                    Button("Set") {
+                        let dll = newDllName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let mode = newDllMode
+                        guard !dll.isEmpty else { return }
+                        applyTune(label: "Set DLL override \(dll)=\(mode.isEmpty ? "disabled" : mode)", clearDllInput: true) {
+                            _ = try PrefixRegistryTuner.setDllOverride(dll: dll, mode: mode, in: prefixURL, prefixName: prefixName)
+                        }
+                    }
+                    .controlSize(.small)
+                    .disabled(tuneDisabled || newDllName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if isGameRunning {
+                    Label("Quit the running game before editing user.reg.", systemImage: "info.circle")
+                        .font(.caption2).foregroundStyle(.orange)
+                }
+            }
+            .padding(.top, 4)
+        } label: {
+            HStack(spacing: 6) {
+                Label("Quick Tune Registry (Zero-Spawn Atomic)", systemImage: "slider.horizontal.3")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                if isMutating { ProgressView().controlSize(.mini) }
+            }
+        }
+    }
+
+    private func applyTune(label: String, clearDllInput: Bool = false, work: @escaping () throws -> Void) {
+        guard !isGameRunning, !isMutating else { return }
+        isMutating = true
+        tuneStatusMessage = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try work() }
+            DispatchQueue.main.async {
+                self.isMutating = false
+                switch result {
+                case .success:
+                    if clearDllInput { self.newDllName = "" }
+                    self.tuneStatusIsError = false
+                    self.tuneStatusMessage = label
+                    self.loadRegistry()
+                case .failure(let error):
+                    self.tuneStatusIsError = true
+                    self.tuneStatusMessage = error.localizedDescription
+                }
+            }
         }
     }
 

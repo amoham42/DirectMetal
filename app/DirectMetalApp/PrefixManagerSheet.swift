@@ -205,7 +205,7 @@ struct PrefixManagerSheet: View {
             Text("This permanently removes \(orphanedStats.count) prefix\(orphanedStats.count == 1 ? "" : "es") (\(PrefixDisplayFormat.logicalSize(orphanedLogicalBytes)) logical) not referenced by any game in your library. The “default” prefix and any prefix with a running wineserver are always preserved.")
         }
         .sheet(item: $inspectingRegistryStat) { stat in
-            PrefixRegistrySheet(stat: stat)
+            PrefixRegistrySheet(stat: stat, isGameRunning: vm.isRunning)
         }
     }
 
