@@ -25,7 +25,7 @@
   </picture>
 </p>
 <p align="center">
-  <sub><b>DirectMetal v1.3.0</b> — Native SwiftUI launcher auto-detecting PE APIs (<code>DX12</code> / <code>DX11</code> / <code>DX9</code> / <code>Vulkan</code> / <code>OpenGL</code>), DLSS/FSR → MetalFX bridges, embedded Windows <code>.exe</code> icons, Retina PPI, ProMotion 120 Hz &amp; HDR/EDR</sub>
+  <sub><b>DirectMetal v1.3.0</b> — Redesigned macOS 15 SwiftUI launcher (<code>DirectMetalTheme</code> in Dark &amp; Light Mode) with an atmospheric game hero, tabbed inspector, hover-lifted Poster Gallery, aligned controls, hairline hardware telemetry, PE API detection (<code>DX12</code> / <code>DX11</code> / <code>DX9</code> / <code>Vulkan</code> / <code>OpenGL</code>), embedded Windows <code>.exe</code> icons, Retina PPI, ProMotion 120 Hz &amp; HDR/EDR</sub>
 </p>
 
 <p align="center">
@@ -42,10 +42,10 @@ Traditional Mac gaming wrappers stack layers (`DirectX → Vulkan → MoltenVK �
 
 - **Direct-to-Metal 3/4 (`FL 12_2`):** Translates DXBC/DXIL directly to Apple Metal (`Mullion` / `DXMT`) with native **MetalFX Spatial** and **Metal 4 MetalFX Temporal** upscaling — no Vulkan middleman for DX10–12.
 - **100% Post-Rosetta ARM64EC + FEX:** Runs both **64-bit and 32-bit** Windows games on a native `arm64` host (`Wine 11.22` + `USync 6` + `FEX-Emu`) with zero Rosetta 2 on macOS 26.4+ (plus optional `--include-rosetta` fallback for macOS 15–26.3).
-- **`2.8 MiB` Lite Installer & Verified Self-Updater:** Ships as a `2.9 MB` `DirectMetal-Lite.app` that downloads and SHA-256 + `codesign` verifies `MetalSharp-Wine` on first launch — or grab the `1.3 GB` self-contained offline DMG.
-- **Instant Launches & Zero Stutter:** Persistent warm `wineserver` pool (**`70–100 ms`** repeat launches, `10.7×` faster), **`0.25–0.41 ms`** APFS CoW prefixes, `~150 ms` zero-copy prefix hydration, and double-SHA-256 verified **Cloud Shader Cache CDN** (`MTLBinaryArchive`, `67×–254×` warm load).
-- **Consumer Game Library & Power-User Launcher:** Native macOS 15 SwiftUI launcher with **Detail Inspector (`⌘1`) & Poster Gallery (`⌘2`)**, **`⌘K` Quick-Launch Command Palette**, **Custom Game Collections & Sidebar Filter Pills (`⇧⌘C`, `DirectMetal collections`)**, **Favorites pinning**, auto-discovery for **Steam, GOG Galaxy, and Epic Games Store** with real storefront artwork + embedded Windows PE `.exe` icons, **400 validated community game presets (`⇧⌘B`) with batch library sync & Custom Profile Overlay / PR Snippet Editor (`profiles save|export-pr`)**, **Privacy-Safe Playtime & Stability Report Exporter (CSV/Markdown, `library report`)**, **Spotlight/Dock `.app` shortcut export**, **Dry-Run Launch Plan & 7-Point Pre-Flight Readiness Inspector (`⇧⌘I`, `library preflight`)**, **Live Metal Performance HUD Customizer (`⇧⌘M`)**, per-game **config diff, baseline reset & live Launch Env/Args linter (`library lint`)**, **FPS cap & ProMotion frame-pacing**, sanitized custom env vars, playtime tracking, **portable library backup/restore**, and interactive `GCController` remapping + deadzones.
-- **Built-in Diagnostics, Crash Triage & Storage Maintenance:** One-click **System Health, Shader Cache Integrity Verifier, 6-Category Storage Audit & Apple Silicon Benchmark History/Regression Comparator (`⌘D`, `DirectMetal doctor`, `cache verify`, `storage`, `bench --compare`)**, **Interactive Launch Log Crash Triage (`⇧⌘L`, `DirectMetal diagnose-log`)**, **Privacy-Redacted Support Bundle Exporter (`support-bundle`)**, **APFS Prefix Manager with Zero-Spawn Wine Registry Inspector & Atomic Quick-Tuner, Save Backup Archive Browser/SHA-256 Verifier & Orphaned Prefix Pruning (`⇧⌘P`, `prefix inspect-reg|set-reg|list-saves|verify-saves|prune`)**, **Structured Launch History & Stability Analytics (`⇧⌘H`, `history stats`)**, and native `zsh`/`bash` tab completions.
+- **`4.2 MiB` Lite Installer & Verified Self-Updater:** Ships as a `~7 MB` `DirectMetal-Lite.app` (`4.2 MiB` DMG) that downloads and SHA-256 + `codesign` verifies `MetalSharp-Wine` on first launch — or grab the `1.3 GB` self-contained offline DMG.
+- **Instant Launches & Zero Stutter:** Persistent warm `wineserver` pool (**`70–100 ms`** repeat launches, `10.7×` faster), **`0.24–0.41 ms`** APFS `clonefile(2)` CoW prefix creation & duplication (`prefix clone`), `~150 ms` zero-copy prefix hydration, and double-SHA-256 verified **Cloud Shader Cache CDN** (`MTLBinaryArchive`, `67×–254×` warm load).
+- **Redesigned macOS 15 Game Library & Power-User Launcher:** Native SwiftUI launcher built on a unified Light/Dark design system (`DirectMetalTheme`) featuring an atmospheric **Game Hero Stage**, **Tabbed Inspector** (*Play & Graphics · Environment & Mods · Diagnostics & Storage*), **Detail Inspector (`⌘1`) & Hover-Lifted Poster Gallery (`⌘2`)**, **`⌘K` Quick-Launch Command Palette**, **Custom Game Collections & Sidebar Filter Pills (`⇧⌘C`, `DirectMetal collections`)**, **Favorites pinning**, auto-discovery for **Steam, GOG Galaxy, and Epic Games Store** with real storefront artwork + embedded Windows PE `.exe` icons, **450 validated community game presets (`⇧⌘B`)** with batch library sync & Custom Profile Overlay / PR Snippet Editor (`profiles save|export-pr`), **PE Executable Update & Drift Detector (`library verify`)**, **Windows Mod Loader & `WINEDLLOVERRIDES` Detector (`library mods`)**, **Privacy-Safe Playtime & Stability Report Exporter (CSV/Markdown, `library report`)**, **Spotlight/Dock `.app` shortcut export**, **Dry-Run Launch Plan & 7-Point Pre-Flight Readiness Inspector (`⇧⌘I`, `library preflight`)**, **Live Metal Performance HUD Customizer (`⇧⌘M`)**, per-game **config diff, baseline reset & live Launch Env/Args linter (`library lint`)**, **FPS cap & ProMotion frame-pacing**, sanitized custom env vars, playtime tracking, **portable library backup/restore**, and interactive `GCController` remapping + deadzones.
+- **Built-in Diagnostics, Crash Triage & Storage Maintenance:** One-click **System Health, Shader Cache Integrity Verifier, 6-Category Storage Audit & Apple Silicon Benchmark History/Regression Comparator (`⌘D`, `DirectMetal doctor`, `cache verify`, `storage`, `bench --compare`)**, **Interactive Launch Log Crash Triage (`⇧⌘L`, `DirectMetal diagnose-log`)**, **Privacy-Redacted Support Bundle Exporter (`support-bundle`)**, **APFS Prefix Manager with Instant `clonefile(2)` Cloning, Zero-Spawn Wine Registry Inspector & Atomic Quick-Tuner, Save Backup Archive Browser/SHA-256 Verifier & Orphaned Prefix Pruning (`⇧⌘P`, `prefix clone|inspect-reg|set-reg|list-saves|verify-saves|prune`)**, **Structured Launch History & Stability Analytics (`⇧⌘H`, `history stats`)**, and native `zsh`/`bash` tab completions.
 - **Hardened Per-Game Sandbox & Attestation:** Opt-in macOS kernel Seatbelt confinement (`--sandbox`) and Apple Silicon Secure Enclave P-256 hardware attestation (`DirectMetal attest`).
 
 ---
@@ -60,7 +60,7 @@ brew install --cask https://raw.githubusercontent.com/amoham42/DirectMetal/main/
 ```
 
 **Or direct DMG download:**
-1. Grab **[`DirectMetal-Lite-macOS-arm64.dmg` (`2.8 MiB`)](https://github.com/amoham42/DirectMetal/releases/latest)** *(or the `1.3 GB` offline DMG)*.
+1. Grab **[`DirectMetal-Lite-macOS-arm64.dmg` (`4.2 MiB`)](https://github.com/amoham42/DirectMetal/releases/latest)** *(or the `1.3 GB` offline DMG)*.
 2. Drag **`DirectMetal-Lite.app`** into `/Applications`.
 3. *(Until Apple Developer ID notarization is enabled on CI)* clear macOS quarantine once:
    ```bash
@@ -83,8 +83,8 @@ DM="/Applications/DirectMetal-Lite.app/Contents/MacOS/DirectMetal"
 ```bash
 git clone https://github.com/amoham42/DirectMetal.git
 cd DirectMetal
-make app-lite        # Builds dist/DirectMetal-Lite.app (~2.9 MB)
-make ci              # Runs lint, Python diff tests, all 8 C/Obj-C++ subsystem tests & smoke checks
+make app-lite        # Builds dist/DirectMetal-Lite.app (~7.0 MB)
+make ci              # Runs lint, 61 Swift tests, 30 Python guardrails, 7 diff tests & 11 C/Obj-C++ CTest suites
 ```
 
 ---
@@ -137,15 +137,20 @@ DirectMetal library scan
 DirectMetal library list
 DirectMetal library set Hades perf=ultra fps-cap=120 retina=true hud=true sandbox=true favorite=true
 DirectMetal library artwork Hades
+DirectMetal library verify --fix      # Detect PE executable updates/drift & refresh metadata
+DirectMetal library mods Hades        # Detect BepInEx, UE4SS, ReShade & WINEDLLOVERRIDES
+DirectMetal library preflight Hades   # 7-point pre-launch readiness & anti-cheat check
+DirectMetal library lint Hades        # Lint custom env vars & launch args
 DirectMetal library shortcut Hades    # Export Spotlight/Dock .app launcher with game icon
 DirectMetal library export backup.json
 DirectMetal library play Hades --warm-server
 
 # Diagnostics, Benchmarking, Prefixes, Runtime & Cloud Shader Cache CDN
 DirectMetal doctor --json             # 9-point Apple Silicon health & readiness check
-DirectMetal bench --markdown          # Built-in Apple Silicon UMA, APFS CoW, SHA-256 & PE benchmarks
+DirectMetal bench --compare           # Built-in Apple Silicon UMA, APFS CoW, SHA-256 & PE benchmarks + delta
 DirectMetal history --limit 20        # Structured session launch history (launch_history.jsonl)
 DirectMetal prefix stats              # APFS Copy-on-Write prefix footprint & metadata
+DirectMetal prefix clone src dst      # Instant APFS clonefile(2) prefix duplication (~0.24 ms)
 DirectMetal prefix prune --dry-run    # Safely preview orphaned prefix cleanup
 DirectMetal completions zsh           # Native zsh/bash tab completions
 DirectMetal runtime status --json
@@ -171,8 +176,8 @@ DirectMetal verify-attest /tmp/attest.json --nonce aabbccdd00112233
 # Packaging & Local CI
 make help           # Show all Makefile targets
 make ci             # Run full local CI gate (~26 s)
-make app-lite       # Build DirectMetal-Lite.app (~2.9 MB)
-make dmg-lite       # Build DirectMetal-Lite-macOS-arm64.dmg (~2.8 MiB)
+make app-lite       # Build DirectMetal-Lite.app (~7.0 MB)
+make dmg-lite       # Build DirectMetal-Lite-macOS-arm64.dmg (~4.2 MiB)
 make dmg            # Build offline DirectMetal-macOS-arm64.dmg (1.3 GB ULFO)
 make dmg-ultra      # Build max-compression offline DMG (1.0 GB ULMO LZMA)
 ```
