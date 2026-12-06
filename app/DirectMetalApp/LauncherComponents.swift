@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Reusable launcher building blocks: badges, pills, monograms, artwork, peripheral strip,
-// sidebar rows and the status bar. Pure presentation — no state beyond what callers pass in.
+// Reusable launcher building blocks: badges, pills, monograms, artwork, the hardware telemetry strip,
+// sidebar rows and the status bar. Pure presentation, styled by DirectMetalTheme.swift.
 
 // MARK: - Presentation helpers
 
@@ -31,23 +31,31 @@ enum LauncherStyle {
         (144, "144 FPS"),
     ]
 
+    /// Graphics API tags. Monochrome by design: the tag text carries the meaning, not a rainbow of tints.
     static func apiBadges(for entry: GameLibraryEntry) -> [LauncherBadge] {
         var out: [LauncherBadge] = []
         let apis = Set(entry.detectedAPIs)
-        if apis.contains("D3D12") { out.append(LauncherBadge(text: "DX12", color: .purple)) }
-        if apis.contains("D3D11") { out.append(LauncherBadge(text: "DX11", color: .blue)) }
-        if apis.contains("D3D10") { out.append(LauncherBadge(text: "DX10", color: .teal)) }
-        if apis.contains("D3D9") { out.append(LauncherBadge(text: "DX9", color: .orange)) }
-        if apis.contains("Vulkan") { out.append(LauncherBadge(text: "Vulkan", color: .red)) }
-        if apis.contains("OpenGL") { out.append(LauncherBadge(text: "OpenGL", color: .cyan)) }
+        let neutral = DMColor.inkMuted
+        if apis.contains("D3D12") { out.append(LauncherBadge(text: "DX12", color: neutral)) }
+        if apis.contains("D3D11") { out.append(LauncherBadge(text: "DX11", color: neutral)) }
+        if apis.contains("D3D10") { out.append(LauncherBadge(text: "DX10", color: neutral)) }
+        if apis.contains("D3D9") { out.append(LauncherBadge(text: "DX9", color: neutral)) }
+        if apis.contains("Vulkan") { out.append(LauncherBadge(text: "Vulkan", color: neutral)) }
+        if apis.contains("OpenGL") { out.append(LauncherBadge(text: "OpenGL", color: neutral)) }
         if !entry.detectedUpscalers.isEmpty || entry.launchUpscaleMode != nil {
-            out.append(LauncherBadge(text: "MetalFX", color: .green))
+            out.append(LauncherBadge(text: "MetalFX", color: DMColor.accent))
         }
         return out
     }
 
+    /// Stable per-title tint, kept for callers that colour-code titles. Desaturated, violet-free palette.
     static func accent(for title: String) -> Color {
-        let palette: [Color] = [.blue, .purple, .pink, .orange, .teal, .indigo, .green, .red, .mint, .cyan]
+        let palette: [Color] = [
+            Color(red: 0.33, green: 0.45, blue: 0.58), Color(red: 0.36, green: 0.50, blue: 0.47),
+            Color(red: 0.55, green: 0.47, blue: 0.36), Color(red: 0.42, green: 0.44, blue: 0.48),
+            Color(red: 0.30, green: 0.48, blue: 0.55), Color(red: 0.52, green: 0.40, blue: 0.38),
+            Color(red: 0.40, green: 0.50, blue: 0.38), Color(red: 0.47, green: 0.47, blue: 0.43),
+        ]
         let sum = title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7fff_ffff }
         return palette[sum % palette.count]
     }
@@ -72,29 +80,37 @@ enum LauncherStyle {
         let hrs = seconds / 3600.0
         return String(format: "%.1f hrs played", hrs)
     }
+
+    /// Primary graphics API tag (highest Direct3D level, else Vulkan/OpenGL), for compact rows and cards.
+    static func primaryAPI(for entry: GameLibraryEntry) -> String? {
+        apiBadges(for: entry).first(where: { $0.text != "MetalFX" })?.text
+    }
+
+    /// Quiet one-line metadata: storefront · architecture · playtime (or last played).
+    static func compactMetadata(for entry: GameLibraryEntry, includeAPI: Bool = false) -> String {
+        var parts: [String] = []
+        if includeAPI, let api = primaryAPI(for: entry) { parts.append(api) }
+        if let store = StorePill.info(entry.storeSource)?.label { parts.append(store) }
+        if entry.architecture != "unknown" { parts.append(entry.architecture) }
+        if let pt = playtimeText(entry.totalPlaySeconds) {
+            parts.append(pt.replacingOccurrences(of: " played", with: ""))
+        }
+        return parts.joined(separator: " · ")
+    }
 }
 
+/// API / feature tag. Neutral monochrome tag; MetalFX alone carries the accent.
 struct BadgeView: View {
     let badge: LauncherBadge
     var body: some View {
-        Text(badge.text)
-            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1.5)
-            .foregroundStyle(badge.color)
-            .background(badge.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        DMPill(text: badge.text, tone: badge.text == "MetalFX" ? .accent : .neutral)
     }
 }
 
 struct ArchPill: View {
     let architecture: String
     var body: some View {
-        Text(architecture)
-            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1.5)
-            .foregroundStyle(.secondary)
-            .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 0.8))
+        DMPill(text: architecture, monospaced: true)
     }
 }
 
@@ -105,8 +121,8 @@ struct StorePill: View {
 
     static func info(_ source: String?) -> (label: String, color: Color)? {
         switch source?.lowercased() {
-        case "steam": return ("Steam", Color(red: 0.10, green: 0.27, blue: 0.47))
-        case "gog": return ("GOG", Color(red: 0.49, green: 0.18, blue: 0.62))
+        case "steam": return ("Steam", Color(red: 0.20, green: 0.26, blue: 0.33))
+        case "gog": return ("GOG", Color(white: 0.30))
         case "epic": return ("Epic", Color(white: 0.22))
         default: return nil
         }
@@ -114,51 +130,87 @@ struct StorePill: View {
 
     var body: some View {
         if let info = StorePill.info(source) {
-            Text(info.label)
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1.5)
-                .foregroundStyle(.white)
-                .background(info.color, in: Capsule())
+            DMPill(text: info.label)
                 .help(gameID.map { "\(info.label) game ID \($0)" } ?? "Installed by \(info.label)")
         }
     }
 }
 
+/// Fallback cover when a game has no artwork: graphite tile with crisp initials.
 struct GameMonogram: View {
     let title: String
     var size: CGFloat = 34
     var body: some View {
-        let color = LauncherStyle.accent(for: title)
-        RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-            .fill(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.55)],
+        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+            .fill(LinearGradient(colors: [Color(white: 0.34), Color(white: 0.18)],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: size, height: size)
             .overlay(
                 Text(LauncherStyle.initials(for: title))
-                    .font(.system(size: size * 0.38, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
             )
-            .shadow(color: color.opacity(0.25), radius: size * 0.08, y: size * 0.04)
+            .overlay(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).strokeBorder(DMColor.hairline, lineWidth: 1))
     }
 }
 
+/// Compact status tile: semantic dot, label and value.
 struct StatusPill: View {
     let title: String
     let value: String
     let ok: Bool
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? .green : .orange)
+        HStack(spacing: DMSpacing.sm) {
+            DMStatusDot(tone: ok ? .success : .warning, size: 7)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.caption2).foregroundStyle(.secondary)
-                Text(value).font(.callout.weight(.semibold))
+                Text(title).font(DMFont.rowCaption).foregroundStyle(DMColor.inkMuted).lineLimit(1)
+                Text(value).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(8)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, DMSpacing.md - 2)
+        .padding(.vertical, DMSpacing.sm)
+        .background(DMColor.surface, in: RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous).strokeBorder(DMColor.hairline))
+    }
+}
+
+// MARK: - Artwork
+
+/// Loads a game's artwork (cached, decoded off the main thread) and hands it to `content`.
+/// `nil` means "no artwork yet / none available" so callers can draw their own fallback.
+struct ArtworkImageReader<Content: View>: View {
+    let entry: GameLibraryEntry
+    var style: ArtworkStyle = .banner
+    @ViewBuilder var content: (NSImage?) -> Content
+    @State private var image: NSImage?
+
+    init(entry: GameLibraryEntry, style: ArtworkStyle = .banner, @ViewBuilder content: @escaping (NSImage?) -> Content) {
+        self.entry = entry
+        self.style = style
+        self.content = content
+        _image = State(initialValue: GameArtworkManager.shared.cachedArtwork(for: entry, style: style))
+    }
+
+    var body: some View {
+        content(image)
+            .task(id: GameArtworkManager.artworkKey(entry, style)) {
+                let loaded = await ArtworkLoader.load(entry, style)
+                if !Task.isCancelled { image = loaded }
+            }
+    }
+}
+
+enum ArtworkLoader {
+    @MainActor
+    static func load(_ entry: GameLibraryEntry, _ style: ArtworkStyle) async -> NSImage? {
+        if let cached = GameArtworkManager.shared.cachedArtwork(for: entry, style: style) { return cached }
+        let box = await withCheckedContinuation { (cont: CheckedContinuation<ArtworkBox, Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                cont.resume(returning: ArtworkBox(image: GameArtworkManager.shared.loadArtwork(for: entry, style: style)))
+            }
+        }
+        return box.image
     }
 }
 
@@ -170,50 +222,31 @@ struct GameArtworkView: View {
     var size: CGFloat = 34
     /// Frame width for wide art (Steam header banners); `nil` keeps every artwork square.
     var wideWidth: CGFloat? = nil
-    @State private var image: NSImage?
 
     init(entry: GameLibraryEntry, style: ArtworkStyle = .icon, size: CGFloat = 34, wideWidth: CGFloat? = nil) {
         self.entry = entry
         self.style = style
         self.size = size
         self.wideWidth = wideWidth
-        _image = State(initialValue: GameArtworkManager.shared.cachedArtwork(for: entry, style: style))
     }
 
-    private var loadKey: String { GameArtworkManager.artworkKey(entry, style) }
-
     var body: some View {
-        Group {
+        ArtworkImageReader(entry: entry, style: style) { image in
             if let image {
                 let wide = image.size.width > image.size.height * 1.3
                 let width = wide ? (wideWidth ?? size) : size
+                let radius = size * (wide ? 0.12 : 0.2)
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
                     .frame(width: width, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: size * (wide ? 0.14 : 0.2), style: .continuous))
-                    .shadow(color: .black.opacity(wide ? 0.22 : 0.12), radius: size * 0.06, y: size * 0.03)
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DMColor.hairline, lineWidth: 1))
             } else {
                 GameMonogram(title: entry.title, size: size)
             }
         }
-        .task(id: loadKey) { await load() }
-    }
-
-    private func load() async {
-        let e = entry
-        let s = style
-        if let cached = GameArtworkManager.shared.cachedArtwork(for: e, style: s) {
-            image = cached
-            return
-        }
-        let box = await withCheckedContinuation { (cont: CheckedContinuation<ArtworkBox, Never>) in
-            DispatchQueue.global(qos: .utility).async {
-                cont.resume(returning: ArtworkBox(image: GameArtworkManager.shared.loadArtwork(for: e, style: s)))
-            }
-        }
-        if !Task.isCancelled { image = box.image }
     }
 }
 
@@ -221,33 +254,32 @@ private struct ArtworkBox: @unchecked Sendable {
     let image: NSImage?
 }
 
-/// "Community preset" pill + note for entries seeded from `game_profiles.json`.
+/// Community profile badge + note for entries seeded from `game_profiles.json`.
 struct ProfilePresetPill: View {
     let entry: GameLibraryEntry
     let profile: GameProfile?
 
     var body: some View {
         let verified = profile?.isVerified ?? false
-        let tint: Color = verified ? .green : .orange
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Label("Community preset · \(profile?.title ?? entry.profileID ?? "Custom")",
-                      systemImage: verified ? "checkmark.seal.fill" : "sparkles")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .foregroundStyle(tint)
-                    .background(tint.opacity(0.14), in: Capsule())
+        VStack(alignment: .leading, spacing: DMSpacing.xs) {
+            HStack(spacing: DMSpacing.sm) {
+                DMPill(text: verified ? "Verified profile" : "Community profile",
+                       systemImage: verified ? "checkmark.seal.fill" : "person.2",
+                       tone: verified ? .success : .neutral)
+                Text(profile?.title ?? entry.profileID ?? "Custom")
+                    .font(DMFont.rowCaption.weight(.medium))
+                    .lineLimit(1)
                 if let profile {
                     Text(profile.verificationLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(DMFont.rowCaption)
+                        .foregroundStyle(DMColor.inkMuted)
+                        .lineLimit(1)
                 }
             }
             if let note = entry.profileNote, !note.isEmpty {
                 Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DMFont.rowCaption)
+                    .foregroundStyle(DMColor.inkMuted)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(note)
@@ -256,65 +288,77 @@ struct ProfilePresetPill: View {
     }
 }
 
+// MARK: - Hardware telemetry strip
+
+/// One telemetry reading: semantic dot + neutral label.
 struct PeripheralChip: View {
     let icon: String
     let text: String
-    var tint: Color = .secondary
+    var tone: DMTone = .neutral
 
     var body: some View {
-        Label(text, systemImage: icon)
-            .font(.caption.weight(.medium))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .foregroundStyle(tint)
-            .background(tint.opacity(0.10), in: Capsule())
+        HStack(spacing: 6) {
+            DMStatusDot(tone: tone)
+            Image(systemName: icon)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(DMColor.inkFaint)
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(DMColor.inkMuted)
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
-/// Display (Retina / ProMotion / HDR-EDR) and game controller strip, live-updated by `PeripheralMonitor`.
+/// Calm single-line hairline strip for live display / refresh / HDR / controller / GPU state.
 struct PeripheralStrip: View {
     @ObservedObject var monitor: PeripheralMonitor
     /// Opens the controller remapping / dead zone sheet when set.
     var onControllers: (() -> Void)? = nil
+    /// Optional GPU readout appended to the strip.
+    var gpuSummary: String? = nil
 
     var body: some View {
         let d = monitor.display
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                PeripheralChip(icon: "display", text: d.resolutionLabel, tint: d.isRetina ? .blue : .secondary)
-                    .help("\(d.displayName): \(d.pixelWidth)×\(d.pixelHeight) px, \(d.dpi) DPI LogPixels with Retina mode")
-                PeripheralChip(icon: "gauge.with.dots.needle.67percent", text: d.refreshLabel,
-                               tint: d.isProMotion ? .purple : .secondary)
-                    .help(d.variableRefresh ? "Variable refresh (ProMotion / Adaptive-Sync)" : "Fixed refresh rate")
-                PeripheralChip(icon: d.supportsHDR ? "sun.max.fill" : "sun.min", text: d.hdrLabel,
-                               tint: d.supportsHDR ? .orange : .secondary)
-                    .help(String(format: "EDR headroom now %.2fx, maximum %.2fx", d.edrHeadroom, d.potentialEDRHeadroom))
-                Divider().frame(height: 14)
-                if monitor.controllers.isEmpty {
-                    PeripheralChip(icon: "gamecontroller", text: "No controller")
-                        .help("Connect a Bluetooth or USB game controller; it appears here automatically.")
-                } else {
-                    ForEach(monitor.controllers) { c in
-                        PeripheralChip(icon: "gamecontroller.fill", text: c.summary, tint: .green)
-                            .help("\(c.productCategory)\(c.batteryState.map { " · \($0)" } ?? "")")
+        HStack(spacing: DMSpacing.md) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DMSpacing.lg + 2) {
+                    PeripheralChip(icon: "display", text: d.resolutionLabel, tone: d.isRetina ? .success : .neutral)
+                        .help("\(d.displayName): \(d.pixelWidth)×\(d.pixelHeight) px, \(d.dpi) DPI LogPixels with Retina mode")
+                    PeripheralChip(icon: "gauge.with.dots.needle.67percent", text: d.refreshLabel,
+                                   tone: d.isProMotion ? .success : .neutral)
+                        .help(d.variableRefresh ? "Variable refresh (ProMotion / Adaptive-Sync)" : "Fixed refresh rate")
+                    PeripheralChip(icon: d.supportsHDR ? "sun.max" : "sun.min", text: d.hdrLabel,
+                                   tone: d.supportsHDR ? .success : .neutral)
+                        .help(String(format: "EDR headroom now %.2fx, maximum %.2fx", d.edrHeadroom, d.potentialEDRHeadroom))
+                    if monitor.controllers.isEmpty {
+                        PeripheralChip(icon: "gamecontroller", text: "No controller")
+                            .help("Connect a Bluetooth or USB game controller; it appears here automatically.")
+                    } else {
+                        ForEach(monitor.controllers) { c in
+                            PeripheralChip(icon: "gamecontroller", text: c.summary, tone: .success)
+                                .help("\(c.productCategory)\(c.batteryState.map { " · \($0)" } ?? "")")
+                        }
+                    }
+                    if let gpuSummary {
+                        PeripheralChip(icon: "cpu", text: gpuSummary, tone: .success)
                     }
                 }
-                if let onControllers {
-                    Button {
-                        onControllers()
-                    } label: {
-                        Label("Controllers…", systemImage: "slider.horizontal.3")
-                            .font(.caption.weight(.medium))
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .help("Remap buttons, tune stick dead zones and haptics, and test controller input live")
-                }
+                .padding(.vertical, DMSpacing.sm)
             }
-            .padding(.vertical, 1)
+            if let onControllers {
+                Button("Controllers…", action: onControllers)
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(DMColor.accent)
+                    .fixedSize()
+                    .help("Remap buttons, tune stick dead zones and haptics, and test controller input live")
+            }
         }
+        .overlay(alignment: .top) { DMHairline() }
+        .overlay(alignment: .bottom) { DMHairline() }
         .onAppear { monitor.refresh() }
     }
 }
@@ -327,29 +371,41 @@ struct GameRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            GameArtworkView(entry: entry, style: .icon, size: 32)
-            VStack(alignment: .leading, spacing: 3) {
+            GameArtworkView(entry: entry, style: .icon, size: 30)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
-                    .font(.system(.body, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
-                HStack(spacing: 4) {
-                    StorePill(source: entry.storeSource, gameID: entry.storeGameID)
-                    ForEach(LauncherStyle.apiBadges(for: entry)) { BadgeView(badge: $0) }
-                    ArchPill(architecture: entry.architecture)
+                HStack(spacing: 5) {
+                    if let api = LauncherStyle.primaryAPI(for: entry) {
+                        Text(api)
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 0.5)
+                            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.secondary.opacity(0.5), lineWidth: 1))
+                    }
+                    Text(LauncherStyle.compactMetadata(for: entry))
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
+                .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             if isRunning {
                 ProgressView().controlSize(.small)
+                    .help("Running")
             } else if entry.isFavorite {
                 Image(systemName: "star.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.yellow)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
                     .help("Pinned Favorite")
+                    .accessibilityLabel("Favorite")
             }
         }
         .padding(.vertical, 3)
-        .help(entry.exePath)
+        .help(LaunchDiagnostics.redactHome(entry.exePath))
     }
 }
 
@@ -358,94 +414,47 @@ struct GameRow: View {
 struct LauncherStatusBar: View {
     @ObservedObject var vm: DirectMetalViewModel
 
+    private var tone: DMTone {
+        if vm.isRunning { return .warning }
+        if vm.isScanning || vm.isCacheBusy { return .accent }
+        return .success
+    }
+
+    private var separator: some View {
+        Rectangle().fill(DMColor.hairlineStrong).frame(width: 1, height: 10)
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(vm.isRunning ? Color.orange : (vm.isScanning || vm.isCacheBusy ? Color.blue : Color.green))
-                .frame(width: 8, height: 8)
+        HStack(spacing: DMSpacing.md - 2) {
+            DMStatusDot(tone: tone, size: 7)
             Text(vm.statusMessage)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .textSelection(.enabled)
-            Spacer(minLength: 12)
-            Text("\(vm.library.count) game\(vm.library.count == 1 ? "" : "s")")
-            Divider().frame(height: 12)
-            Label(vm.runtimePaths == nil ? "Runtime missing" : "Runtime ready",
-                  systemImage: vm.runtimePaths == nil ? "xmark.octagon" : "checkmark.circle")
-                .foregroundStyle(vm.runtimePaths == nil ? Color.red : Color.secondary)
-            Divider().frame(height: 12)
-            Text(vm.gpuSummary)
-            Divider().frame(height: 12)
-            Text("v\(RuntimeLauncher.appVersion())")
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(.bar)
-    }
-}
-
-// MARK: - Hardware security / attestation card
-
-/// Secure Enclave, SIP/SSV, hardened runtime and App Attest status with a self-verified key id.
-struct AttestationSecurityCard: View {
-    @ObservedObject var vm: DirectMetalViewModel
-
-    var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                if let st = vm.attestationStatus {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                        StatusPill(title: "Secure Enclave", value: st.secureEnclaveAvailable ? "Active" : "Unavailable", ok: st.secureEnclaveAvailable)
-                        StatusPill(title: "SIP", value: st.sipEnabled ? "Enabled" : "Disabled", ok: st.sipEnabled)
-                        StatusPill(title: "SSV", value: st.ssvSealed ? "Sealed" : "Open", ok: st.ssvSealed)
-                        StatusPill(title: "Hardened Runtime", value: st.hardenedRuntime ? "On" : "Off", ok: st.hardenedRuntime)
-                        StatusPill(
-                            title: "DCAppAttest",
-                            value: st.appAttestProvisioned ? "Provisioned" : (st.dcAppAttestSupported ? "OS Ready (Dev ID)" : "Unsupported"),
-                            ok: st.dcAppAttestSupported
-                        )
-                        StatusPill(title: "DCDevice", value: st.dcDeviceSupported ? "Supported" : "Unsupported", ok: st.dcDeviceSupported)
-                    }
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
-                        GridRow {
-                            Text("key_id_sha256").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                            HStack(spacing: 6) {
-                                Text(vm.attestationKeyId.isEmpty ? "—" : vm.attestationKeyId)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .textSelection(.enabled)
-                                Text(vm.attestationVerified ? "SELF-VERIFY PASS" : "PENDING")
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(vm.attestationVerified ? .green : .orange)
-                            }
-                        }
-                        GridRow {
-                            Text("CS Flags").foregroundStyle(.secondary)
-                            Text("\(st.csStatusFlagsHex)  (valid=\(st.csValid ? "1" : "0") runtime=\(st.csRuntime ? "1" : "0") debugged=\(st.csDebugged ? "1" : "0"))")
-                        }
-                    }
-                    .font(.caption.monospaced())
-                } else {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("Collecting hardware attestation telemetry…").font(.caption).foregroundStyle(.secondary)
-                    }
+                .foregroundStyle(DMColor.inkMuted)
+            Spacer(minLength: DMSpacing.md)
+            Group {
+                Text("\(vm.library.count) game\(vm.library.count == 1 ? "" : "s")")
+                separator
+                HStack(spacing: 5) {
+                    DMStatusDot(tone: vm.runtimePaths == nil ? .danger : .success)
+                    Text(vm.runtimePaths == nil ? "Runtime missing" : "Runtime ready")
                 }
+                .foregroundStyle(vm.runtimePaths == nil ? DMColor.danger : DMColor.inkMuted)
+                separator
+                Text(vm.gpuSummary)
+                separator
+                Text("v\(RuntimeLauncher.appVersion())")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
-        } label: {
-            HStack {
-                Label("Hardware Security & Secure Enclave Attestation", systemImage: "lock.shield")
-                Spacer()
-                if vm.attestationRunning { ProgressView().controlSize(.mini) }
-                Button("Run Attestation") { vm.runAttestationCheck() }
-                    .controlSize(.small)
-                    .disabled(vm.attestationRunning)
-            }
+            .foregroundStyle(DMColor.inkFaint)
+            .lineLimit(1)
+            .fixedSize()
         }
+        .font(.system(size: 11))
+        .monospacedDigit()
+        .padding(.horizontal, DMSpacing.md)
+        .padding(.vertical, 5)
+        .background(.bar)
     }
 }
 
@@ -462,16 +471,8 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var tint: Color {
-        switch self {
-        case .all: return .accentColor
-        case .favorites: return .yellow
-        case .dx12: return .purple
-        case .dx11: return .blue
-        case .dx9: return .orange
-        case .x86: return .gray
-        }
-    }
+    /// Selection tint for the filter chip. Every filter shares the single interactive accent.
+    var tint: Color { DMColor.accent }
 
     var help: String {
         switch self {
@@ -536,7 +537,7 @@ enum LibrarySort: String, CaseIterable, Identifiable {
     }
 }
 
-/// Compact capsule toggle used by the sidebar filter bar.
+/// Compact sidebar filter chip: hairline outline at rest, accent tint when selected, tabular count.
 struct FilterChip: View {
     let title: String
     let count: Int
@@ -545,22 +546,24 @@ struct FilterChip: View {
     let action: () -> Void
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DMRadius.sm, style: .continuous)
         Button(action: action) {
-            HStack(spacing: 2.5) {
+            HStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                 Text("\(count)")
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
-                    .opacity(0.75)
+                    .foregroundStyle(isSelected ? DMColor.accent.opacity(0.8) : DMColor.inkFaint)
             }
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2.5)
-            .foregroundStyle(isSelected ? Color.white : (count == 0 ? Color.secondary : tint))
-            .background(isSelected ? tint : tint.opacity(count == 0 ? 0.06 : 0.13), in: Capsule())
-            .contentShape(Capsule())
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .foregroundStyle(isSelected ? DMColor.accent : (count == 0 ? DMColor.inkFaint : DMColor.inkMuted))
+            .background(isSelected ? DMColor.accentSurface : Color.clear, in: shape)
+            .overlay(shape.strokeBorder(isSelected ? DMColor.accent.opacity(0.35) : DMColor.hairline, lineWidth: 1))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -680,92 +683,5 @@ extension LaunchDiagnostics {
             runtimeVersion: AppUpdater.installedRuntimeVersion(),
             macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString
         )
-    }
-}
-
-/// Collapsible "Last Launch Diagnostics" drawer with a one-click "Copy Report" button.
-struct LaunchDiagnosticsDrawer: View {
-    let diagnostics: LaunchDiagnostics?
-    let onCopy: @MainActor (LaunchDiagnostics) -> Void
-    @State private var expanded = false
-    @State private var copied = false
-
-    private func relative(_ date: Date) -> String {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        return f.localizedString(for: date, relativeTo: Date())
-    }
-
-    var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) { expanded.toggle() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(expanded ? 90 : 0))
-                            Label("Last Launch Diagnostics", systemImage: "stethoscope")
-                                .font(.headline)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(expanded ? "Hide launch details" : "Show launch details")
-                    if let d = diagnostics {
-                        HStack(spacing: 4) {
-                            Circle().fill(d.succeeded ? Color.green : Color.orange).frame(width: 7, height: 7)
-                            Text("\(d.failure == nil ? d.outcomeText : "Launch failed") · \(relative(d.startedAt))")
-                                .lineLimit(1)
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Button {
-                        guard let d = diagnostics else { return }
-                        onCopy(d)
-                        withAnimation { copied = true }
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 1_600_000_000)
-                            withAnimation { copied = false }
-                        }
-                    } label: {
-                        Label(copied ? "Copied" : "Copy Report", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    }
-                    .controlSize(.small)
-                    .disabled(diagnostics == nil)
-                    .help("Copy a Markdown launch report to the clipboard for a GitHub issue")
-                }
-                if expanded {
-                    if let d = diagnostics {
-                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
-                            ForEach(d.fields, id: \.label) { f in
-                                GridRow {
-                                    Text(f.label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                                    Text(f.value)
-                                        .foregroundStyle(f.label == "Result" && !d.succeeded ? Color.orange : Color.primary)
-                                        .lineLimit(f.label == "Result" ? 4 : 1)
-                                        .truncationMode(.middle)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                        }
-                        .font(.caption.monospaced())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Text("Launch this game once to capture the active engine, sandbox state, exit code, timing, prefix, shader cache and controller profile for a one-click bug report.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
-        }
     }
 }

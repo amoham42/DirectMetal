@@ -203,7 +203,8 @@ struct UpdateToolbarButton: View {
                     Label(s.app.updateAvailable ? "Update \(s.app.latestVersion ?? "")" : "Runtime \(s.runtime.latestVersion ?? "")",
                           systemImage: "arrow.down.circle.fill")
                 }
-                .tint(.green)
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(DMColor.success)
                 .help(s.app.updateAvailable
                       ? "DirectMetal \(s.app.latestVersion ?? "") is available (you have \(s.app.currentVersion))"
                       : "MetalSharp-Wine \(s.runtime.latestVersion ?? "") is available (you have \(s.runtime.currentVersion))")
@@ -213,6 +214,7 @@ struct UpdateToolbarButton: View {
                 } label: {
                     Label("Updates", systemImage: "checkmark.circle")
                 }
+                .labelStyle(.iconOnly)
                 .help("DirectMetal \(r.currentVersion) is the latest release — open Updates")
             } else {
                 Button {
@@ -220,10 +222,10 @@ struct UpdateToolbarButton: View {
                 } label: {
                     Label("Updates", systemImage: "arrow.triangle.2.circlepath")
                 }
+                .labelStyle(.iconOnly)
                 .help(vm.updateResult?.error ?? "Check GitHub Releases for DirectMetal and MetalSharp-Wine runtime updates")
             }
         }
-        .labelStyle(.titleAndIcon)
     }
 }
 
@@ -241,7 +243,7 @@ struct RuntimeSetupCard: View {
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: "shippingbox.and.arrow.backward.fill")
                     .font(.system(size: 34))
-                    .foregroundStyle(LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .foregroundStyle(DMColor.inkMuted)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Set up the DirectMetal Runtime")
                         .font(.title3.bold())
@@ -305,12 +307,8 @@ struct RuntimeSetupCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [Color.blue.opacity(0.16), Color.purple.opacity(0.10)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35)))
+        .background(DMColor.accentSurface, in: RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DMRadius.lg, style: .continuous).strokeBorder(DMColor.accent.opacity(0.30)))
     }
 }
 

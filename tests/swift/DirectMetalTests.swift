@@ -422,6 +422,9 @@ struct DirectMetalTests {
             ("ModLoaderDetector: BepInEx, UE4SS, ReShade conflict, WINEDLLOVERRIDES merge & redaction", {
                 try testModLoaderDetector(tempRoot: tempRoot)
             }),
+            ("LibraryEmptyState & LauncherStyle: collection-aware empty states, primary API & compact metadata", {
+                try testLibraryEmptyStateAndCompactMetadata()
+            }),
         ]
 
         var passed = 0
@@ -3375,5 +3378,41 @@ struct DirectMetalTests {
         try expect(text.contains("dwmapi=n,b;winhttp=n,b") && !text.contains(tempRoot.path), "text report should include merged overrides and redact home")
         let md = ModLoaderDetector.formatMarkdown(report, home: tempRoot.path)
         try expect(md.contains("BepInEx") && !md.contains(tempRoot.path), "markdown report should include loader details and redact home")
+    }
+
+    private static func testLibraryEmptyStateAndCompactMetadata() throws {
+        // Active filter detection must account for collections, quick filters and (trimmed) search text.
+        try expect(!LibraryEmptyState.hasActiveFilters(query: "  ", filter: .all, collectionID: nil),
+                   "whitespace-only search with no filter or collection is not filtering")
+        try expect(LibraryEmptyState.hasActiveFilters(query: "", filter: .all, collectionID: "col-1"),
+                   "an active collection alone counts as an active filter")
+        try expect(LibraryEmptyState.hasActiveFilters(query: "", filter: .dx12, collectionID: nil),
+                   "a quick filter counts as an active filter")
+        try expect(LibraryEmptyState.hasActiveFilters(query: "hades", filter: .all, collectionID: nil),
+                   "search text counts as an active filter")
+
+        try expectEqual(LibraryEmptyState.message(query: "", filter: .all, collectionName: "Couch Co-op"),
+                        "No games in collection “Couch Co-op”")
+        try expectEqual(LibraryEmptyState.message(query: "", filter: .dx9, collectionName: "Couch Co-op"),
+                        "No DX9 games in “Couch Co-op”")
+        try expectEqual(LibraryEmptyState.message(query: " zelda ", filter: .dx12, collectionName: "Couch Co-op"),
+                        "No matches for “zelda” in DX12 in “Couch Co-op”")
+        try expectEqual(LibraryEmptyState.message(query: "", filter: .dx11, collectionName: nil),
+                        "No DX11 games in your library")
+        try expectEqual(LibraryEmptyState.message(query: "", filter: .all, collectionName: nil),
+                        "No games in your library")
+
+        // Compact metadata and the primary API tag drive the sidebar rows and gallery cards.
+        let entry = GameLibraryEntry(title: "Metadata Probe", exePath: "/tmp/probe.exe", prefixName: "default",
+                                     architecture: "x86_64", detectedAPIs: ["D3D11", "D3D12"],
+                                     totalPlaySeconds: 5400, storeSource: "steam")
+        try expectEqual(LauncherStyle.primaryAPI(for: entry), "DX12", "highest Direct3D level should lead")
+        try expectEqual(LauncherStyle.compactMetadata(for: entry), "Steam · x86_64 · 1.5 hrs")
+        try expectEqual(LauncherStyle.compactMetadata(for: entry, includeAPI: true), "DX12 · Steam · x86_64 · 1.5 hrs")
+        let bare = GameLibraryEntry(title: "Bare", exePath: "/tmp/bare.exe", prefixName: "default")
+        try expectNil(LauncherStyle.primaryAPI(for: bare))
+        try expectEqual(LauncherStyle.compactMetadata(for: bare), "", "unknown arch, no store and no playtime yields no metadata")
+        try expectEqual(GameDetailTab.allCases.map(\.rawValue),
+                        ["Play & Graphics", "Environment & Mods", "Diagnostics & Storage"])
     }
 }
