@@ -82,6 +82,8 @@ final class DirectMetalViewModel: ObservableObject {
     @Published var showLibraryReportSheet: Bool = false
     // User Game Collections & Tagging Manager sheet (⇧⌘C)
     @Published var showCollectionsSheet: Bool = false
+    // Save Backup Archive Browser & SHA-256 Verifier sheet
+    @Published var showSaveBackupsSheet: Bool = false
     // Detail vs Poster Gallery toggle
     @Published var showGalleryView: Bool = false
     // Sidebar quick filter + sort (sort order persists across launches)
@@ -206,7 +208,7 @@ final class DirectMetalViewModel: ObservableObject {
             || showPrefixManagerSheet || showCommandPalette || showLaunchHistorySheet
             || showProfileBrowserSheet || showLaunchPlanSheet || showHUDCustomizerSheet
             || showLogTriageSheet || showCustomProfileEditorSheet || showLibraryReportSheet
-            || showCollectionsSheet || showRemoveConfirm
+            || showCollectionsSheet || showSaveBackupsSheet || showRemoveConfirm
     }
 
     var canPlaySelected: Bool {
@@ -299,6 +301,12 @@ final class DirectMetalViewModel: ObservableObject {
     func openCollectionsManager() {
         guard !isPresentingModal || showCollectionsSheet else { return }
         showCollectionsSheet = true
+    }
+
+    /// Open the Save Backup Archive Browser & SHA-256 Verifier sheet.
+    func openSaveBackups() {
+        guard !isPresentingModal || showSaveBackupsSheet else { return }
+        showSaveBackupsSheet = true
     }
 
     /// ⌘U: open the Updates sheet and re-check GitHub Releases.
@@ -814,6 +822,9 @@ struct DirectMetalContentView: View {
         }
         .sheet(isPresented: $vm.showCollectionsSheet, onDismiss: { vm.reloadCollections() }) {
             CollectionsManagerSheet(vm: vm)
+        }
+        .sheet(isPresented: $vm.showSaveBackupsSheet) {
+            SaveBackupBrowserSheet(vm: vm)
         }
         .confirmationDialog(
             "Remove \(vm.selectedEntry?.title ?? "game") from the library?",

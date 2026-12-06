@@ -86,6 +86,8 @@ struct PrefixManagerSheet: View {
     @State private var pendingReset: PrefixManager.PrefixStat?
     @State private var pendingDelete: PrefixManager.PrefixStat?
     @State private var inspectingRegistryStat: PrefixManager.PrefixStat?
+    @State private var showSaveBackupsSheet: Bool = false
+    @State private var saveBackupsPrefixFilter: String? = nil
     @State private var showPruneConfirm: Bool = false
 
     private var isMutating: Bool { busyPrefixName != nil }
@@ -207,6 +209,9 @@ struct PrefixManagerSheet: View {
         .sheet(item: $inspectingRegistryStat) { stat in
             PrefixRegistrySheet(stat: stat, isGameRunning: vm.isRunning)
         }
+        .sheet(isPresented: $showSaveBackupsSheet) {
+            SaveBackupBrowserSheet(vm: vm, initialPrefixFilter: saveBackupsPrefixFilter)
+        }
     }
 
     // MARK: Title & footer
@@ -308,6 +313,16 @@ struct PrefixManagerSheet: View {
                             .disabled(vm.isRunning || isLoading || isMutating)
                             .help("Remove prefixes not referenced by any game in your library (preserves default and active prefixes)")
                         }
+
+                        Button {
+                            saveBackupsPrefixFilter = nil
+                            showSaveBackupsSheet = true
+                        } label: {
+                            Label("Save Backups…", systemImage: "externaldrive.badge.checkmark")
+                        }
+                        .controlSize(.small)
+                        .disabled(isMutating)
+                        .help("Browse, SHA-256 verify, and restore saved Windows game backup archives")
 
                         Button {
                             revealPrefixesFolder()

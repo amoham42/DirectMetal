@@ -26,6 +26,7 @@ private struct PaletteQuickAction: Identifiable {
         case exportSupportBundle
         case libraryReport
         case collectionsManager
+        case saveBackups
     }
 
     let id: String
@@ -225,6 +226,17 @@ private struct PaletteQuickAction: Identifiable {
             tint: .purple,
             shortcutHint: "⇧⌘C",
             keywords: ["collections", "tags", "folders", "organize", "groups", "backlog", "rpg"],
+            presentsModal: true
+        ),
+        PaletteQuickAction(
+            id: "action.save-backups",
+            kind: .saveBackups,
+            title: "Browse Save Backup Archives…",
+            subtitle: "Inspect, SHA-256 verify, and restore saved Windows game data (.dmsaves.tar.gz)",
+            systemImage: "externaldrive.badge.checkmark",
+            tint: .teal,
+            shortcutHint: nil,
+            keywords: ["saves", "backup", "restore", "archive", "sha256", "verify", "dmsaves", "prefix"],
             presentsModal: true
         ),
     ]
@@ -801,6 +813,8 @@ struct CommandPaletteSheet: View {
                 vm.openLibraryReport()
             case .collectionsManager:
                 vm.openCollectionsManager()
+            case .saveBackups:
+                vm.openSaveBackups()
             }
         }
 
