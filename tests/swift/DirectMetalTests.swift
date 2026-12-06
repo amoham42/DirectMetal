@@ -413,6 +413,9 @@ struct DirectMetalTests {
             ("BenchmarkHistoryStore: JSONL history, 100-entry cap, throughput vs latency trends & hardware match", {
                 try testBenchmarkHistoryStore(tempRoot: tempRoot)
             }),
+            ("PrefixCloneManager: atomic APFS clonefile duplication, CoW isolation, dry-run & default guard", {
+                try testPrefixCloneManager(tempRoot: tempRoot)
+            }),
         ]
 
         var passed = 0
@@ -3221,5 +3224,47 @@ struct DirectMetalTests {
 
         try store.clear()
         try expectEqual(store.load().count, 0, "clear should empty history")
+    }
+
+    private static func testPrefixCloneManager(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let root = tempRoot.appendingPathComponent("prefix_clone_root", isDirectory: true)
+        let pMgr = PrefixManager(prefixRoot: root)
+        let srcURL = pMgr.prefixURL(named: "SkyrimBase")
+        try fm.createDirectory(at: srcURL.appendingPathComponent("drive_c", isDirectory: true), withIntermediateDirectories: true)
+        try Data("original-mod-config".utf8).write(to: srcURL.appendingPathComponent("drive_c/mods.ini"))
+
+        // Dry-run estimates files without creating destination
+        let dry = try PrefixCloneManager.clonePrefix(from: "SkyrimBase", to: "SkyrimTest", dryRun: true, prefixManager: pMgr)
+        try expectEqual(dry.dryRun, true)
+        try expect(dry.fileCount >= 1, "dry-run should count files in source prefix")
+        try expectEqual(fm.fileExists(atPath: pMgr.prefixURL(named: "SkyrimTest").path), false, "dry-run must not create destination")
+
+        // Real APFS CoW clone
+        let cloned = try PrefixCloneManager.clonePrefix(from: "SkyrimBase", to: "SkyrimTest", prefixManager: pMgr)
+        try expectEqual(cloned.dryRun, false)
+        try expectEqual(cloned.sourceName, "SkyrimBase")
+        try expectEqual(cloned.destinationName, "SkyrimTest")
+        let dstIni = pMgr.prefixURL(named: "SkyrimTest").appendingPathComponent("drive_c/mods.ini")
+        try expectEqual(try String(contentsOf: dstIni, encoding: .utf8), "original-mod-config")
+
+        // Mutating cloned file does not alter source (CoW isolation)
+        try Data("mutated-in-clone".utf8).write(to: dstIni)
+        try expectEqual(try String(contentsOf: srcURL.appendingPathComponent("drive_c/mods.ini"), encoding: .utf8), "original-mod-config")
+
+        // Overwrite protection & default prefix guard
+        var caughtExists = false
+        do { _ = try PrefixCloneManager.clonePrefix(from: "SkyrimBase", to: "SkyrimTest", overwrite: false, prefixManager: pMgr) }
+        catch PrefixCloneError.destinationAlreadyExists { caughtExists = true }
+        try expectEqual(caughtExists, true, "existing destination without overwrite must throw")
+
+        try fm.createDirectory(at: pMgr.prefixURL(named: "default"), withIntermediateDirectories: true)
+        var caughtDefault = false
+        do { _ = try PrefixCloneManager.clonePrefix(from: "SkyrimBase", to: "default", overwrite: true, prefixManager: pMgr) }
+        catch PrefixCloneError.destinationAlreadyExists { caughtDefault = true }
+        try expectEqual(caughtDefault, true, "overwriting existing 'default' prefix must be refused even with overwrite=true")
+
+        let text = PrefixCloneManager.formatText(cloned, home: tempRoot.path)
+        try expect(text.contains("SkyrimTest") && !text.contains(tempRoot.path), "formatText should redact home")
     }
 }

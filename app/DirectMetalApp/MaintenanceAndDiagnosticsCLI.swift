@@ -5,7 +5,7 @@ import Foundation
 
 func runPrefixCLI(args: [String]) -> Int32 {
     guard let sub = args.first else {
-        fputs("error: prefix requires subcommand (list|stats|prune|create|reset|delete|inspect-reg|set-reg|export-saves|import-saves|list-saves|verify-saves)\n", stderr)
+        fputs("error: prefix requires subcommand (list|stats|prune|create|clone|reset|delete|inspect-reg|set-reg|export-saves|import-saves|list-saves|verify-saves)\n", stderr)
         return 1
     }
     let rest = Array(args.dropFirst())
@@ -97,6 +97,34 @@ func runPrefixCLI(args: [String]) -> Int32 {
             return 0
         } catch {
             fputs("prefix prune failed: \(error)\n", stderr)
+            return 1
+        }
+
+    case "clone", "copy":
+        let asJSON = rest.contains("--json")
+        let dryRun = rest.contains("--dry-run") || rest.contains("-n")
+        let overwrite = rest.contains("--overwrite") || rest.contains("--force")
+        let positional = rest.filter { !$0.hasPrefix("-") }
+        guard positional.count >= 2 else {
+            fputs("error: prefix clone requires <source_name> <destination_name> [--overwrite] [--dry-run] [--json]\n", stderr)
+            return 1
+        }
+        do {
+            let res = try PrefixCloneManager.clonePrefix(
+                from: positional[0],
+                to: positional[1],
+                overwrite: overwrite,
+                dryRun: dryRun,
+                prefixManager: mgr
+            )
+            if asJSON {
+                printLibraryJSON(res)
+            } else {
+                print(PrefixCloneManager.formatText(res))
+            }
+            return 0
+        } catch {
+            fputs("prefix clone failed: \(error.localizedDescription)\n", stderr)
             return 1
         }
 

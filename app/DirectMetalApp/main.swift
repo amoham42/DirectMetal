@@ -17,6 +17,8 @@ private func printUsage() {
       DirectMetal prefix prune [--dry-run] [--json]
                                          Remove unreferenced prefixes while preserving default & active prefixes
       DirectMetal prefix create <name>   Create an APFS CoW prefix immediately
+      DirectMetal prefix clone <src> <dst> [--overwrite] [--dry-run] [--json]
+                                         Duplicate an existing prefix instantaneously via APFS clonefile(2)
       DirectMetal prefix reset <name>    Reset an existing APFS CoW prefix
       DirectMetal prefix delete <name>   Delete an APFS CoW prefix
       DirectMetal prefix inspect-reg <name> [--json|--markdown]

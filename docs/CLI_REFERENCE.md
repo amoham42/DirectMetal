@@ -65,6 +65,7 @@ DM="/Applications/DirectMetal-Lite.app/Contents/MacOS/DirectMetal"
 | `DirectMetal prefix stats [--json]` | Inspect per-prefix disk usage, file count, APFS CoW clone time, and associated game executable. |
 | `DirectMetal prefix prune [--dry-run] [--json]` | Safely remove orphaned APFS prefixes not referenced by any library game (always preserves `default` and active `wineserver` prefixes). |
 | `DirectMetal prefix create\|reset\|delete <name>` | Create, reset from the golden base prefix, or delete a managed APFS prefix. |
+| `DirectMetal prefix clone <src> <dst> [--overwrite] [--dry-run] [--json]` | Instantaneously duplicate an existing configured Wine prefix via APFS `clonefile(2)` Copy-on-Write (blocks active `wineserver` sources and protects `default`). |
 | `DirectMetal prefix inspect-reg <name> [--json\|--markdown]` | Zero-spawn, read-only inspection of Wine `user.reg` & `system.reg` (Windows version, Retina LogPixels DPI, virtual desktop, audio driver, DLL overrides, and warnings). |
 | `DirectMetal prefix set-reg <name> [--dpi N] [--desktop WxH\|off] [--dll k=v\|k-] [--audio drv\|off] [--json]` | Zero-spawn, atomic `user.reg` quick-tuner preserving BOM, CRLF/LF, timestamps, and unrelated keys without launching `regedit.exe`. |
 | `DirectMetal prefix export-saves <name> <out.tar.gz> [--json]` | Export Windows save data (`Documents`, `Saved Games`, `AppData`) from a prefix into a SHA-256 verified `.tar.gz` archive. |

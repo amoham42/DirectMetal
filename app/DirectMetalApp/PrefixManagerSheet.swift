@@ -85,6 +85,8 @@ struct PrefixManagerSheet: View {
     @State private var statusBanner: PrefixStatusBanner?
     @State private var pendingReset: PrefixManager.PrefixStat?
     @State private var pendingDelete: PrefixManager.PrefixStat?
+    @State private var pendingClone: PrefixManager.PrefixStat?
+    @State private var cloneDestinationName: String = ""
     @State private var inspectingRegistryStat: PrefixManager.PrefixStat?
     @State private var showSaveBackupsSheet: Bool = false
     @State private var saveBackupsPrefixFilter: String? = nil
@@ -205,6 +207,23 @@ struct PrefixManagerSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This permanently removes \(orphanedStats.count) prefix\(orphanedStats.count == 1 ? "" : "es") (\(PrefixDisplayFormat.logicalSize(orphanedLogicalBytes)) logical) not referenced by any game in your library. The “default” prefix and any prefix with a running wineserver are always preserved.")
+        }
+        .alert(
+            "Clone Prefix “\(pendingClone?.name ?? "")”",
+            isPresented: Binding(
+                get: { pendingClone != nil },
+                set: { if !$0 { pendingClone = nil } }
+            ),
+            presenting: pendingClone
+        ) { stat in
+            TextField("New prefix name", text: $cloneDestinationName)
+            Button("Clone (APFS CoW)") {
+                let target = cloneDestinationName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !target.isEmpty { clonePrefix(stat, to: target) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { stat in
+            Text("Instantaneously duplicate “\(stat.name)” via APFS Copy-on-Write (zero extra disk blocks for unchanged files).")
         }
         .sheet(item: $inspectingRegistryStat) { stat in
             PrefixRegistrySheet(stat: stat, isGameRunning: vm.isRunning)
@@ -455,6 +474,10 @@ struct PrefixManagerSheet: View {
                             gameRunning: vm.isRunning,
                             onReveal: { revealPrefixInFinder(stat) },
                             onInspectRegistry: { inspectingRegistryStat = stat },
+                            onClone: {
+                                cloneDestinationName = "\(stat.name)-copy"
+                                pendingClone = stat
+                            },
                             onExportSaves: { exportPrefixSaves(stat) },
                             onImportSaves: { importPrefixSaves(stat) },
                             onReset: { pendingReset = stat },
@@ -749,6 +772,38 @@ struct PrefixManagerSheet: View {
             }
         }
     }
+
+    private func clonePrefix(_ stat: PrefixManager.PrefixStat, to destinationName: String) {
+        guard !vm.isRunning, busyPrefixName == nil else { return }
+        busyPrefixName = stat.name
+        busyActionLabel = "Cloning…"
+        statusBanner = nil
+        let sourceName = stat.name
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let res = try PrefixCloneManager.clonePrefix(from: sourceName, to: destinationName)
+                let updated = PrefixManager().prefixStats()
+                let msg = String(format: "Cloned “%@” → “%@” in %.2f ms (APFS CoW).", sourceName, res.destinationName, res.cloneMs)
+                DispatchQueue.main.async {
+                    self.stats = updated
+                    self.hasLoaded = true
+                    self.busyPrefixName = nil
+                    self.busyActionLabel = ""
+                    self.statusBanner = PrefixStatusBanner(message: msg, isError: false)
+                    self.vm.refreshPrefixes()
+                    self.vm.statusMessage = msg
+                }
+            } catch {
+                let msg = "Failed to clone prefix “\(sourceName)”: \(error.localizedDescription)"
+                DispatchQueue.main.async {
+                    self.busyPrefixName = nil
+                    self.busyActionLabel = ""
+                    self.statusBanner = PrefixStatusBanner(message: msg, isError: true)
+                    self.vm.statusMessage = msg
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Prefix row subview
@@ -762,6 +817,7 @@ private struct PrefixStatRow: View {
     let gameRunning: Bool
     let onReveal: () -> Void
     let onInspectRegistry: () -> Void
+    let onClone: () -> Void
     let onExportSaves: () -> Void
     let onImportSaves: () -> Void
     let onReset: () -> Void
@@ -865,6 +921,17 @@ private struct PrefixStatRow: View {
                     }
                     .controlSize(.small)
                     .help("Inspect Wine registry hives (user.reg & system.reg) for “\(stat.name)”")
+
+                    Button {
+                        onClone()
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .controlSize(.small)
+                    .disabled(mutationsDisabled)
+                    .help(gameRunning
+                          ? "Quit the running game before cloning a prefix"
+                          : "Duplicate “\(stat.name)” instantaneously via APFS Copy-on-Write")
 
                     Menu {
                         Button {

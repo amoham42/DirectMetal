@@ -289,7 +289,7 @@ _directmetal() {
       _values 'runtime subcommand' $sub
       ;;
     prefix)
-      local -a sub=(list stats prune create reset delete inspect-reg set-reg export-saves import-saves list-saves verify-saves)
+      local -a sub=(list stats prune create clone reset delete inspect-reg set-reg export-saves import-saves list-saves verify-saves)
       _values 'prefix subcommand' $sub
       ;;
     collections)
@@ -370,7 +370,7 @@ _directmetal_completions() {
       COMPREPLY=( $(compgen -W "status install update remove warm stop-servers" -- "${cur}") )
       ;;
     prefix)
-      COMPREPLY=( $(compgen -W "list stats prune create reset delete inspect-reg set-reg export-saves import-saves list-saves verify-saves" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "list stats prune create clone reset delete inspect-reg set-reg export-saves import-saves list-saves verify-saves" -- "${cur}") )
       ;;
     collections)
       COMPREPLY=( $(compgen -W "list create rename delete add remove prune" -- "${cur}") )
