@@ -995,6 +995,112 @@ class TestShellAndReleaseContracts(unittest.TestCase):
             ),
         )
 
+    def test_markdown_internal_links_resolve(self) -> None:
+        md_files = [
+            p
+            for p in (
+                REPO_ROOT / "README.md",
+                REPO_ROOT / "CONTRIBUTING.md",
+                REPO_ROOT / "SECURITY.md",
+                REPO_ROOT / "CHANGELOG.md",
+            )
+            if p.is_file()
+        ]
+        md_files.extend(sorted((REPO_ROOT / "docs").glob("*.md")))
+        self.assertGreaterEqual(len(md_files), 8, "Expected core repo & docs/*.md files")
+
+        link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+        fenced_code_re = re.compile(r"```.*?```", re.DOTALL)
+        broken: list[str] = []
+        checked = 0
+
+        for md_path in md_files:
+            stripped = fenced_code_re.sub("", md_path.read_text(encoding="utf-8"))
+            for match in link_re.finditer(stripped):
+                raw_target = match.group(1).strip().split()[0]
+                if raw_target.startswith(("http://", "https://", "mailto:", "#", "file://")):
+                    continue
+                rel_path = raw_target.split("#", 1)[0]
+                if not rel_path:
+                    continue
+                checked += 1
+                resolved = (md_path.parent / rel_path).resolve()
+                if not resolved.exists():
+                    broken.append(f"{md_path.relative_to(REPO_ROOT)} -> {raw_target}")
+
+        self.assertGreaterEqual(checked, 20, "Expected at least 20 internal Markdown links to verify")
+        self.assertEqual(broken, [], msg=f"Broken local Markdown/asset links found: {broken}")
+
+    def test_swift_source_modularity_guardrail(self) -> None:
+        swift_dir = REPO_ROOT / "app" / "DirectMetalApp"
+        swift_files = sorted(swift_dir.glob("*.swift"))
+        self.assertGreaterEqual(len(swift_files), 30, "Expected modular Swift sources under app/DirectMetalApp")
+
+        oversized: list[str] = []
+        for sf in swift_files:
+            line_count = len(sf.read_text(encoding="utf-8").splitlines())
+            if line_count > 1000:
+                oversized.append(f"{sf.name} ({line_count} lines)")
+        self.assertEqual(
+            oversized,
+            [],
+            msg=f"Swift source files exceeded 1,000-line modularity limit: {oversized}",
+        )
+
+    def test_swift_macos15_ci_sdk_compatibility_guard(self) -> None:
+        swift_dir = REPO_ROOT / "app" / "DirectMetalApp"
+        forbidden_tokens = (
+            ".apple10",
+            "MTLGPUFamily.metal4",
+            "MTL4CommandBuffer",
+        )
+        violations: list[str] = []
+        for sf in sorted(swift_dir.glob("*.swift")):
+            text = sf.read_text(encoding="utf-8")
+            for token in forbidden_tokens:
+                if token in text:
+                    violations.append(f"{sf.name}: {token}")
+        self.assertEqual(
+            violations,
+            [],
+            msg=f"Unguarded macOS 26 / Metal 4 SDK tokens break macos-15 Xcode 16.4 CI: {violations}",
+        )
+
+    def test_game_profiles_300_milestone_and_cli_reference_coverage(self) -> None:
+        profiles_doc = json.loads(
+            (REPO_ROOT / "runtime" / "profiles" / "game_profiles.json").read_text(encoding="utf-8")
+        )
+        self.assertGreaterEqual(
+            len(profiles_doc["profiles"]),
+            300,
+            "Community game profile database should stay at or above 300 validated profiles",
+        )
+
+        cli_ref = (REPO_ROOT / "docs" / "CLI_REFERENCE.md").read_text(encoding="utf-8")
+        required_commands = (
+            "DirectMetal doctor",
+            "DirectMetal bench",
+            "DirectMetal inspect",
+            "DirectMetal run",
+            "DirectMetal library scan",
+            "DirectMetal library lint",
+            "DirectMetal library preflight",
+            "DirectMetal library report",
+            "DirectMetal collections",
+            "DirectMetal history stats",
+            "DirectMetal diagnose-log",
+            "DirectMetal support-bundle",
+            "DirectMetal storage",
+            "DirectMetal prefix inspect-reg",
+            "DirectMetal cache verify",
+            "DirectMetal profiles save",
+            "DirectMetal hud show",
+            "DirectMetal attest",
+            "DirectMetal completions",
+        )
+        missing = [cmd for cmd in required_commands if cmd not in cli_ref]
+        self.assertEqual(missing, [], msg=f"CLI commands missing from docs/CLI_REFERENCE.md: {missing}")
+
 
 if __name__ == "__main__":
     unittest.main()
