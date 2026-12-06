@@ -16,8 +16,17 @@ struct LibrarySidebar: View {
 
     private var emptyText: String {
         let q = vm.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let scope = vm.libraryFilter == .all ? "" : " in \(vm.libraryFilter.rawValue)"
-        return q.isEmpty ? "No \(vm.libraryFilter.rawValue) games in your library" : "No matches for “\(q)”\(scope)"
+        let colScope = vm.activeCollection.map { " in “\($0.name)”" } ?? ""
+        let scope = (vm.libraryFilter == .all ? "" : " in \(vm.libraryFilter.rawValue)") + colScope
+        if !q.isEmpty {
+            return "No matches for “\(q)”\(scope)"
+        }
+        if let col = vm.activeCollection {
+            return vm.libraryFilter == .all
+                ? "No games in collection “\(col.name)”"
+                : "No \(vm.libraryFilter.rawValue) games in “\(col.name)”"
+        }
+        return "No \(vm.libraryFilter.rawValue) games in your library"
     }
 
     var body: some View {
@@ -31,6 +40,22 @@ struct LibrarySidebar: View {
                                 .disabled(vm.isRunning || vm.runtimePaths == nil)
                             Button(entry.isFavorite ? "Remove from Favorites" : "Pin to Favorites") {
                                 vm.toggleFavorite(entry)
+                            }
+                            Menu("Collections") {
+                                if vm.collections.isEmpty {
+                                    Text("No collections yet")
+                                } else {
+                                    ForEach(vm.collections) { col in
+                                        let isMember = col.gameIDs.contains(entry.id)
+                                        Button {
+                                            vm.toggleGame(entry, inCollection: col.id)
+                                        } label: {
+                                            Label(col.name, systemImage: isMember ? "checkmark.circle.fill" : col.symbolName)
+                                        }
+                                    }
+                                }
+                                Divider()
+                                Button("Manage Collections…") { vm.openCollectionsManager() }
                             }
                             Divider()
                             Button("Inspect Launch Plan…") {
@@ -66,7 +91,12 @@ struct LibrarySidebar: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !vm.library.isEmpty {
-                filterBar
+                VStack(spacing: 0) {
+                    filterBar
+                    if !vm.collections.isEmpty {
+                        collectionsFilterStrip
+                    }
+                }
             }
         }
         .overlay {
@@ -168,6 +198,71 @@ struct LibrarySidebar: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
+    }
+
+    /// Horizontal collection filter pills (shown when the user has created one or more collections).
+    private var collectionsFilterStrip: some View {
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(vm.collections) { col in
+                        let isSelected = vm.activeCollectionID == col.id
+                        let tint = collectionTint(col.accentColor)
+                        Button {
+                            vm.activeCollectionID = isSelected ? nil : col.id
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: col.symbolName)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                Text(col.name)
+                                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                                    .lineLimit(1)
+                                Text("\(vm.collectionCount(col))")
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .foregroundStyle(isSelected ? Color.white : tint)
+                            .background(
+                                isSelected ? tint : tint.opacity(0.12),
+                                in: Capsule()
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help(isSelected ? "Clear collection filter “\(col.name)”" : "Filter library to collection “\(col.name)”")
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+            Button {
+                vm.openCollectionsManager()
+            } label: {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.borderless)
+            .help("Manage Game Collections (⇧⌘C)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func collectionTint(_ accent: CollectionAccentColor) -> Color {
+        switch accent {
+        case .blue: return .blue
+        case .purple: return .purple
+        case .pink: return .pink
+        case .red: return .red
+        case .orange: return .orange
+        case .yellow: return .yellow
+        case .green: return .green
+        case .teal: return .teal
+        case .indigo: return .indigo
+        case .gray: return .secondary
+        }
     }
 }
 

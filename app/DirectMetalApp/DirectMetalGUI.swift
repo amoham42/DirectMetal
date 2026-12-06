@@ -86,6 +86,8 @@ final class DirectMetalViewModel: ObservableObject {
     @Published var showGalleryView: Bool = false
     // Sidebar quick filter + sort (sort order persists across launches)
     @Published var libraryFilter: LibraryFilter = .all
+    @Published var collections: [GameCollection] = []
+    @Published var activeCollectionID: String? = nil
     @Published var librarySort: LibrarySort =
         LibrarySort(rawValue: UserDefaults.standard.string(forKey: LibrarySort.defaultsKey) ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(librarySort.rawValue, forKey: LibrarySort.defaultsKey) }
@@ -105,6 +107,7 @@ final class DirectMetalViewModel: ObservableObject {
     init() {
         library = manager.load()
         selectedID = library.max(by: { ($0.lastPlayedUtc ?? "") < ($1.lastPlayedUtc ?? "") })?.id ?? library.first?.id
+        reloadCollections()
         refreshPrefixes()
         // Let the window appear first: attestation spawns subprocesses / Secure Enclave work.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -135,9 +138,20 @@ final class DirectMetalViewModel: ObservableObject {
         }
     }
 
-    /// What the sidebar shows: search, then quick filter, then the chosen sort order.
+    /// Active user collection selected in the sidebar/gallery filter bar, if any.
+    var activeCollection: GameCollection? {
+        guard let id = activeCollectionID else { return nil }
+        return collections.first(where: { $0.id == id })
+    }
+
+    /// What the sidebar shows: search, then quick filter, then active collection, then sort order.
     var filteredLibrary: [GameLibraryEntry] {
-        librarySort.sorted(searchMatches.filter(libraryFilter.matches))
+        var matches = searchMatches.filter(libraryFilter.matches)
+        if let col = activeCollection {
+            let memberIDs = Set(col.gameIDs)
+            matches = matches.filter { memberIDs.contains($0.id) }
+        }
+        return librarySort.sorted(matches)
     }
 
     /// Chip counts reflect the current search so they always match what a click would show.
@@ -145,13 +159,39 @@ final class DirectMetalViewModel: ObservableObject {
         searchMatches.reduce(0) { $0 + (filter.matches($1) ? 1 : 0) }
     }
 
+    /// Collection pill count reflects current search + quick filter.
+    func collectionCount(_ collection: GameCollection) -> Int {
+        let memberIDs = Set(collection.gameIDs)
+        return searchMatches.reduce(0) { $0 + (libraryFilter.matches($1) && memberIDs.contains($1.id) ? 1 : 0) }
+    }
+
     var isFiltering: Bool {
-        libraryFilter != .all || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        libraryFilter != .all || activeCollectionID != nil || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func clearFilters() {
         libraryFilter = .all
+        activeCollectionID = nil
         searchText = ""
+    }
+
+    func reloadCollections() {
+        collections = GameCollectionsManager().load().collections
+        if let activeID = activeCollectionID, !collections.contains(where: { $0.id == activeID }) {
+            activeCollectionID = nil
+        }
+    }
+
+    func toggleGame(_ entry: GameLibraryEntry, inCollection collectionID: String) {
+        do {
+            let res = try GameCollectionsManager().toggleGame(entry.id, in: collectionID)
+            reloadCollections()
+            statusMessage = res.isMember
+                ? "Added \(entry.title) to “\(res.collection.name)”."
+                : "Removed \(entry.title) from “\(res.collection.name)”."
+        } catch {
+            statusMessage = "Could not update collection: \(error.localizedDescription)"
+        }
     }
 
     var selectedEntry: GameLibraryEntry? {
@@ -772,7 +812,7 @@ struct DirectMetalContentView: View {
         .sheet(isPresented: $vm.showLibraryReportSheet) {
             LibraryReportSheet(vm: vm)
         }
-        .sheet(isPresented: $vm.showCollectionsSheet) {
+        .sheet(isPresented: $vm.showCollectionsSheet, onDismiss: { vm.reloadCollections() }) {
             CollectionsManagerSheet(vm: vm)
         }
         .confirmationDialog(
