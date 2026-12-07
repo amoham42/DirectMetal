@@ -196,7 +196,17 @@ struct ArtworkImageReader<Content: View>: View {
         content(image)
             .task(id: GameArtworkManager.artworkKey(entry, style)) {
                 let loaded = await ArtworkLoader.load(entry, style)
-                if !Task.isCancelled { image = loaded }
+                guard !Task.isCancelled else { return }
+                image = loaded
+                let needsRemoteBanner = (style == .banner && loaded.map { !GameArtworkManager.isWideArtwork($0) } ?? true)
+                    || (style == .icon && loaded == nil)
+                if needsRemoteBanner,
+                   let remote = await GameArtworkManager.shared.fetchRemoteBannerIfNeeded(for: entry),
+                   !Task.isCancelled {
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        image = remote
+                    }
+                }
             }
     }
 }

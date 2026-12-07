@@ -224,15 +224,27 @@ struct DMPastelCanvasBackdrop: View {
 struct CinematicGameBackdrop: View {
     let entry: GameLibraryEntry
     var isHero = false
+    var usesPreloadedBanner = false
+    var preloadedBanner: NSImage? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let isDark = colorScheme == .dark
-        ZStack {
-            DMColor.surface
+        if usesPreloadedBanner {
+            backdropLayer(for: preloadedBanner)
+        } else {
             ArtworkImageReader(entry: entry, style: .banner) { image in
+                backdropLayer(for: image)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func backdropLayer(for image: NSImage?) -> some View {
+        let isDark = colorScheme == .dark
+        let wide = image.map(GameArtworkManager.isWideArtwork) ?? false
+        DMColor.surface
+            .overlay {
                 if let image {
-                    let wide = image.size.width > image.size.height * 1.15
                     if wide {
                         Image(nsImage: image)
                             .resizable()
@@ -243,39 +255,51 @@ struct CinematicGameBackdrop: View {
                             .resizable()
                             .interpolation(.high)
                             .aspectRatio(contentMode: .fill)
-                            .saturation(0.12)
-                            .blur(radius: isHero ? 52 : 34, opaque: true)
-                            .scaleEffect(1.3)
-                            .opacity(isDark ? 0.34 : 0.16)
+                            .saturation(0.24)
+                            .blur(radius: isHero ? 48 : 30, opaque: true)
+                            .scaleEffect(1.32)
+                            .opacity(isDark ? 0.42 : 0.24)
                     }
                 }
             }
-            if isHero {
-                LinearGradient(
-                    colors: [
-                        DMColor.canvas.opacity(isDark ? 0.45 : 0.35),
-                        Color.clear,
-                        DMColor.canvas.opacity(isDark ? 0.78 : 0.74),
-                        DMColor.canvas,
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            } else {
-                LinearGradient(
-                    colors: [
-                        Color.clear,
-                        DMColor.canvas.opacity(isDark ? 0.28 : 0.12),
-                        DMColor.canvas.opacity(isDark ? 0.84 : 0.80),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+            .overlay {
+                if isHero {
+                    LinearGradient(
+                        stops: [
+                            .init(color: DMColor.canvas.opacity(isDark ? 0.34 : 0.22), location: 0.0),
+                            .init(color: Color.clear, location: 0.22),
+                            .init(color: DMColor.canvas.opacity(isDark ? 0.78 : 0.74), location: 0.68),
+                            .init(color: DMColor.canvas, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                } else if wide {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.06), location: 0.0),
+                            .init(color: Color.clear, location: 0.34),
+                            .init(color: Color.black.opacity(0.32), location: 0.64),
+                            .init(color: Color.black.opacity(0.84), location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                } else {
+                    LinearGradient(
+                        colors: [
+                            Color.clear,
+                            DMColor.canvas.opacity(isDark ? 0.22 : 0.10),
+                            DMColor.canvas.opacity(isDark ? 0.78 : 0.72),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
-        }
-        .clipped()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

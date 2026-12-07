@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 
@@ -430,6 +431,9 @@ struct DirectMetalTests {
             }),
             ("UX polish: Steam libraryfolders.vdf libraries, concentric radii, toast state, quiet-sync merge & recovery", {
                 try testUXPolishLiveSyncAndSteamLibraryFolders(tempRoot: tempRoot)
+            }),
+            ("RemoteArtworkFetcher: HTTPS host allowlist, storesearch matching, profile AppID fallback & wide banner disk cache", {
+                try testRemoteArtworkFetcherAndDiskCache(tempRoot: tempRoot)
             }),
         ]
 
@@ -3621,5 +3625,100 @@ struct DirectMetalTests {
         try expect(!LaunchRecovery.isFailure(exitCode: nil, failure: nil), "unknown outcome is not a failure")
         try expectEqual(DMSpecular.colors(dark: true).count, 2)
         try expectEqual(DMSpecular.colors(dark: false).count, 2)
+    }
+
+    private static func testRemoteArtworkFetcherAndDiskCache(tempRoot: URL) throws {
+        let fm = FileManager.default
+        let cacheDir = tempRoot.appendingPathComponent("artwork_remote_cache", isDirectory: true)
+        let prefixDir = tempRoot.appendingPathComponent("artwork_remote_prefixes", isDirectory: true)
+        try fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: prefixDir, withIntermediateDirectories: true)
+
+        // 1. HTTPS allowlist enforcement (strictly Steam CDN & store hosts, no HTTP or spoofed hosts).
+        let validURL = try expectNotNil(URL(string: "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg"))
+        try expect(RemoteArtworkFetcher.isAllowedURL(validURL), "official fastly Steam CDN HTTPS URL allowed")
+        try expect(!RemoteArtworkFetcher.isAllowedURL(URL(string: "http://shared.fastly.steamstatic.com/header.jpg")!),
+                   "plain HTTP rejected")
+        try expect(!RemoteArtworkFetcher.isAllowedURL(URL(string: "https://evil-steamstatic.com/header.jpg")!),
+                   "spoofed host rejected")
+        try expect(!RemoteArtworkFetcher.isAllowedURL(URL(string: "https://example.com/header.jpg")!),
+                   "arbitrary host rejected")
+
+        // 2. Candidate URLs reject malformed / path-traversal AppIDs.
+        let candidates = RemoteArtworkFetcher.bannerCandidateURLs(for: "1145360")
+        try expect(candidates.count >= 3, "expected multiple Steam CDN fallback URLs")
+        try expect(candidates.allSatisfy(RemoteArtworkFetcher.isAllowedURL), "all candidate URLs must be allowlisted")
+        try expectEqual(RemoteArtworkFetcher.bannerCandidateURLs(for: "../etc").count, 0)
+        try expectEqual(RemoteArtworkFetcher.bannerCandidateURLs(for: "notanid").count, 0)
+
+        // 3. Pure Steam storesearch JSON parser prefers exact match over DLC and rejects unrelated titles.
+        let searchJSON = #"""
+        {
+            "total": 3,
+            "items": [
+                {"type": "app", "name": "REANIMAL: The Prisoner", "id": 4733900},
+                {"type": "app", "name": "REANIMAL", "id": 2129530},
+                {"type": "app", "name": "Completely Different Game", "id": 999999}
+            ]
+        }
+        """#
+        try expectEqual(RemoteArtworkFetcher.bestStoreSearchAppID(from: Data(searchJSON.utf8), forTitle: "REANIMAL"), "2129530")
+        try expectNil(RemoteArtworkFetcher.bestStoreSearchAppID(from: Data(searchJSON.utf8), forTitle: "Unrelated Title XYZ"))
+
+        // 4. Profile-based AppID resolution works offline even when entry.steamAppID is nil.
+        let mgr = GameArtworkManager(prefixRoot: prefixDir, artworkCacheDir: cacheDir)
+        let hades = GameLibraryEntry(title: "Hades", exePath: "/tmp/no-steam/Hades.exe", prefixName: "hades")
+        let reanimal = GameLibraryEntry(title: "REANIMAL", exePath: "/tmp/no-steam/REANIMAL.exe", prefixName: "reanimal")
+        let nfs = GameLibraryEntry(title: "Need For Speed - Hot Pursuit", exePath: "/tmp/no-steam/NFS11.exe", prefixName: "nfs")
+        try expectEqual(mgr.resolvedSteamAppID(for: hades), "1145360")
+        try expectEqual(mgr.resolvedSteamAppID(for: reanimal), "2129530")
+        try expectEqual(mgr.resolvedSteamAppID(for: nfs), "47870")
+
+        // 5. Persisted title->AppID lookup works for custom titles not in GameProfileRegistry.
+        let custom = GameLibraryEntry(title: "Custom Indie Adventure", exePath: "/tmp/no-steam/Indie.exe", prefixName: "indie")
+        try expectNil(mgr.resolvedSteamAppID(for: custom))
+        RemoteArtworkFetcher.saveCachedAppID("777888", forTitle: custom.title, in: cacheDir)
+        RemoteArtworkFetcher.invalidateAppIDMapCache()
+        try expectEqual(mgr.resolvedSteamAppID(for: custom), "777888")
+
+        // 6. Disk-cached wide banner JPEG resolves synchronously offline with provenance "steam-cache";
+        //    tiny or square images are rejected by decodeWideBanner and cachedRemoteBanner.
+        func makeJPEG(width: Int, height: Int) throws -> Data {
+            let rep = try expectNotNil(NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: width,
+                pixelsHigh: height,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ))
+            NSGraphicsContext.saveGraphicsState()
+            if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                NSGraphicsContext.current = ctx
+                NSColor.systemBlue.setFill()
+                NSRect(x: 0, y: 0, width: width, height: height).fill()
+                ctx.flushGraphics()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            return try expectNotNil(rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9]))
+        }
+
+        let wideJPEG = try makeJPEG(width: 460, height: 215)
+        let squareJPEG = try makeJPEG(width: 256, height: 256)
+        try expectNotNil(RemoteArtworkFetcher.decodeWideBanner(wideJPEG), "460x215 JPEG is valid wide banner")
+        try expectNil(RemoteArtworkFetcher.decodeWideBanner(squareJPEG), "256x256 square JPEG rejected as wide banner")
+
+        let hadesCacheURL = try expectNotNil(RemoteArtworkFetcher.bannerCacheURL(appID: "1145360", in: cacheDir))
+        try wideJPEG.write(to: hadesCacheURL)
+        let resolved = try expectNotNil(mgr.resolveArtwork(for: hades, style: .banner),
+                                        "disk-cached Steam cover must resolve synchronously")
+        try expectEqual(resolved.source, "steam-cache")
+        try expectEqual(resolved.pixelWidth, 460)
+        try expectEqual(resolved.pixelHeight, 215)
+        try expect(GameArtworkManager.isWideArtwork(resolved.image), "cached banner must classify as wide artwork")
     }
 }

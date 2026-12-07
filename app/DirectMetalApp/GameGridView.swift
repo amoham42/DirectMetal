@@ -262,70 +262,107 @@ struct CleanGameCard: View {
         Color.clear
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .overlay {
-                ZStack(alignment: .bottomLeading) {
-                    CinematicGameBackdrop(entry: entry, isHero: false)
-                        .scaleEffect(lifted ? 1.03 : 1.0)
-                        .animation(reduceMotion ? nil : DMMotion.snappy, value: lifted)
+                ArtworkImageReader(entry: entry, style: .banner) { bannerImage in
+                    let hasWideArt = bannerImage.map(GameArtworkManager.isWideArtwork) ?? false
+                    let titleColor: Color = hasWideArt ? .white : DMColor.ink
+                    let subtitleColor: Color = hasWideArt ? .white.opacity(0.78) : DMColor.inkMuted
+                    let playFill: Color = hasWideArt ? .white : DMColor.ctaFill
+                    let playInk: Color = hasWideArt ? Color(white: 0.08) : DMColor.ctaInk
 
-                    // Favorite star only on hover or when starred
-                    VStack {
-                        HStack {
-                            if hovering || entry.isFavorite {
-                                Button { vm.toggleFavorite(entry) } label: {
-                                    Image(systemName: entry.isFavorite ? "star.fill" : "star")
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(entry.isFavorite ? DMPastel.butter.ink : DMColor.ink)
-                                        .symbolEffect(.bounce, value: entry.isFavorite)
-                                        .frame(width: 28, height: 28)
-                                        .background(.ultraThinMaterial, in: Circle())
-                                        .overlay(Circle().strokeBorder(DMColor.specularTop.opacity(0.45), lineWidth: 1))
+                    ZStack(alignment: .bottomLeading) {
+                        CinematicGameBackdrop(entry: entry, isHero: false, usesPreloadedBanner: true, preloadedBanner: bannerImage)
+                            .scaleEffect(lifted ? 1.03 : 1.0)
+                            .animation(reduceMotion ? nil : DMMotion.snappy, value: lifted)
+
+                        // When offline and no wide cover art exists, center the crisp game icon in the upper stage
+                        // so the card looks deliberate instead of blank.
+                        if !hasWideArt {
+                            VStack {
+                                Spacer(minLength: 8)
+                                GameArtworkView(entry: entry, style: .icon, size: 54)
+                                    .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+                                Spacer(minLength: 48)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(false)
+                        }
+
+                        // Favorite star only on hover or when starred
+                        VStack {
+                            HStack {
+                                if hovering || entry.isFavorite {
+                                    Button { vm.toggleFavorite(entry) } label: {
+                                        Image(systemName: entry.isFavorite ? "star.fill" : "star")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(entry.isFavorite ? DMPastel.butter.ink : (hasWideArt ? .white : DMColor.ink))
+                                            .symbolEffect(.bounce, value: entry.isFavorite)
+                                            .frame(width: 28, height: 28)
+                                            .background(hasWideArt ? AnyShapeStyle(Color.black.opacity(0.38)) : AnyShapeStyle(.ultraThinMaterial),
+                                                        in: Circle())
+                                            .overlay(Circle().strokeBorder(Color.white.opacity(hasWideArt ? 0.25 : 0.45), lineWidth: 1))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                                Spacer()
+                                if isRunning {
+                                    DMStatusDot(tone: .success, size: 8, pulsing: true)
+                                        .padding(7)
+                                        .background(.ultraThinMaterial, in: Circle())
+                                }
                             }
                             Spacer()
-                            if isRunning {
-                                DMStatusDot(tone: .success, size: 8, pulsing: true)
-                                    .padding(7)
-                                    .background(.ultraThinMaterial, in: Circle())
-                            }
                         }
-                        Spacer()
-                    }
-                    .padding(11)
+                        .padding(11)
 
-                    HStack(spacing: 11) {
-                        GameArtworkView(entry: entry, style: .icon, size: 42)
-                            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.title)
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundStyle(DMColor.ink)
-                                .lineLimit(1)
-                            if let sub = realSubtitle {
-                                Text(sub)
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(DMColor.inkMuted)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        if hovering || isRunning {
-                            Button { vm.play(entry) } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "play.fill").font(.system(size: 9.5, weight: .bold))
-                                    Text("Play").font(.system(size: 12, weight: .bold, design: .rounded))
+                        HStack(spacing: 11) {
+                            if hasWideArt {
+                                ArtworkImageReader(entry: entry, style: .icon) { iconImage in
+                                    if let iconImage, !GameArtworkManager.isWideArtwork(iconImage) {
+                                        Image(nsImage: iconImage)
+                                            .resizable()
+                                            .interpolation(.high)
+                                            .aspectRatio(contentMode: .fill)
+                                            .frame(width: 38, height: 38)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                                            .shadow(color: .black.opacity(0.30), radius: 6, y: 2)
+                                    }
                                 }
-                                .foregroundStyle(DMColor.ctaInk)
-                                .padding(.horizontal, 12)
-                                .frame(height: 28)
-                                .background(DMColor.ctaFill, in: Capsule(style: .continuous))
                             }
-                            .buttonStyle(.plain)
-                            .disabled(playDisabled)
-                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.title)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(titleColor)
+                                    .shadow(color: hasWideArt ? .black.opacity(0.45) : .clear, radius: 4, y: 1)
+                                    .lineLimit(1)
+                                if let sub = realSubtitle {
+                                    Text(sub)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(subtitleColor)
+                                        .shadow(color: hasWideArt ? .black.opacity(0.35) : .clear, radius: 3, y: 1)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            if hovering || isRunning {
+                                Button { vm.play(entry) } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "play.fill").font(.system(size: 9.5, weight: .bold))
+                                        Text("Play").font(.system(size: 12, weight: .bold))
+                                    }
+                                    .foregroundStyle(playInk)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 28)
+                                    .background(playFill, in: Capsule(style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(playDisabled)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                            }
                         }
+                        .padding(12)
                     }
-                    .padding(12)
                 }
             }
             .clipShape(shape)

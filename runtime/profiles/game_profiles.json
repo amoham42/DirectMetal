@@ -45,7 +45,7 @@
       "title": "REANIMAL",
       "matchTitles": ["REANIMAL"],
       "matchExeNames": ["REANIMAL.exe"],
-      "steamAppIds": [],
+      "steamAppIds": ["2129530"],
       "gameEngine": "Unreal Engine 5",
       "perfProfile": "ultra",
       "dx9Backend": "auto",

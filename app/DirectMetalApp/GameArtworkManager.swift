@@ -165,10 +165,16 @@ final class GameArtworkManager: @unchecked Sendable {
     private let lock = NSLock()
     private var misses = Set<String>()
     private let prefixRoot: URL
+    private let artworkCacheDir: URL
 
-    init(prefixRoot: URL? = nil) {
+    init(prefixRoot: URL? = nil, artworkCacheDir: URL? = nil) {
         self.prefixRoot = prefixRoot ?? PrefixManager().prefixRoot
+        self.artworkCacheDir = artworkCacheDir ?? RemoteArtworkFetcher.defaultCacheDirectory()
         cache.countLimit = 256
+    }
+
+    static func isWideArtwork(_ image: NSImage) -> Bool {
+        image.size.width > image.size.height * 1.15
     }
 
     private func cacheKey(_ entry: GameLibraryEntry, _ style: ArtworkStyle) -> String {
@@ -177,7 +183,7 @@ final class GameArtworkManager: @unchecked Sendable {
 
     /// Identity of an entry's artwork (also used by the GUI to reload when store metadata changes).
     static func artworkKey(_ entry: GameLibraryEntry, _ style: ArtworkStyle) -> String {
-        "\(style.rawValue)|\(entry.steamAppID ?? "")|\(entry.storeSource ?? "")|\(entry.storeGameID ?? "")|\(entry.exePath)"
+        "\(style.rawValue)|\(entry.steamAppID ?? "")|\(entry.storeSource ?? "")|\(entry.storeGameID ?? "")|\(entry.exePath)|\(entry.title)"
     }
 
     /// Detail-banner artwork for `entry` (Steam header/poster, else `.exe` icon), or `nil` => `GameMonogram`.
@@ -215,14 +221,33 @@ final class GameArtworkManager: @unchecked Sendable {
         lock.lock()
         misses.removeAll()
         lock.unlock()
+        RemoteArtworkFetcher.invalidateAppIDMapCache()
+        RemoteArtworkFetcher.resetSessionMisses()
     }
 
     private func resolve(_ entry: GameLibraryEntry, _ style: ArtworkStyle) -> NSImage? {
         resolveArtwork(for: entry, style: style)?.image
     }
 
-    /// Uncached resolution with provenance (`library artwork` CLI / diagnostics). Order: GOG / Epic store art
-    /// -> Steam library cache -> the Windows `.exe`'s embedded icon -> `nil` (`GameMonogram`).
+    /// Resolves a Steam AppID offline from explicit entry metadata, Steam library manifests / `steam_appid.txt`,
+    /// the bundled community game profile registry, or the persisted title->AppID lookup cache.
+    func resolvedSteamAppID(for entry: GameLibraryEntry) -> String? {
+        if let id = entry.steamAppID, SteamLibraryLocator.isAppID(id) { return id }
+        if let id = SteamLibraryLocator.steamAppID(forExePath: entry.exePath) { return id }
+        if let profile = GameProfileRegistry.shared.match(
+            title: entry.title,
+            exePath: entry.exePath,
+            steamAppID: entry.steamAppID,
+            storeSource: entry.storeSource,
+            storeGameID: entry.storeGameID
+        ), let id = profile.steamAppIds.first(where: { SteamLibraryLocator.isAppID($0) }) {
+            return id
+        }
+        return RemoteArtworkFetcher.cachedAppID(forTitle: entry.title, in: artworkCacheDir)
+    }
+
+    /// Uncached synchronous resolution with provenance (`library artwork` CLI / diagnostics). Order: GOG / Epic
+    /// store art -> local Steam library cache -> DirectMetal cached Steam cover -> Windows `.exe` icon -> `nil`.
     func resolveArtwork(for entry: GameLibraryEntry, style: ArtworkStyle) -> ArtworkResolution? {
         switch entry.storeSource {
         case "gog":
@@ -232,10 +257,14 @@ final class GameArtworkManager: @unchecked Sendable {
         default:
             break
         }
-        let appID = entry.steamAppID ?? SteamLibraryLocator.steamAppID(forExePath: entry.exePath)
+        let appID = resolvedSteamAppID(for: entry)
         let steam: (ArtworkStyle) -> ArtworkResolution? = { s in
             guard let appID else { return nil }
             return self.steamArtwork(appID: appID, exePath: entry.exePath, style: s)
+        }
+        let cachedBanner: () -> ArtworkResolution? = {
+            guard let appID else { return nil }
+            return self.cachedRemoteBanner(appID: appID)
         }
         let exeIcon: () -> ArtworkResolution? = {
             PEIconExtractor.extractIcon(exePath: entry.exePath).map {
@@ -244,10 +273,56 @@ final class GameArtworkManager: @unchecked Sendable {
         }
         switch style {
         case .banner:
-            return steam(.banner) ?? exeIcon()
+            return steam(.banner) ?? cachedBanner() ?? exeIcon()
         case .icon:
-            return steam(.icon) ?? exeIcon() ?? steam(.banner)
+            return steam(.icon) ?? exeIcon() ?? steam(.banner) ?? cachedBanner()
         }
+    }
+
+    /// Asynchronously fetches and disk-caches the official wide Steam cover banner when local artwork is missing
+    /// or only a square `.exe` icon was found.
+    func fetchRemoteBannerIfNeeded(for entry: GameLibraryEntry) async -> NSImage? {
+        guard !RemoteArtworkFetcher.isOfflineMode() else { return nil }
+        let bannerKey = cacheKey(entry, .banner)
+        if let existing = cache.object(forKey: bannerKey as NSString), Self.isWideArtwork(existing) {
+            return existing
+        }
+
+        let appID: String?
+        if let known = resolvedSteamAppID(for: entry) {
+            appID = known
+        } else {
+            appID = await RemoteArtworkFetcher.searchSteamAppID(forTitle: entry.title, cacheDir: artworkCacheDir)
+        }
+        guard let appID else { return nil }
+
+        let image: NSImage?
+        if let diskHit = cachedRemoteBanner(appID: appID)?.image {
+            image = diskHit
+        } else {
+            image = await RemoteArtworkFetcher.downloadBanner(appID: appID, cacheDir: artworkCacheDir)
+        }
+        guard let image else { return nil }
+
+        recordBannerHit(image, bannerKey: bannerKey, iconKey: cacheKey(entry, .icon))
+        return image
+    }
+
+    private func recordBannerHit(_ image: NSImage, bannerKey: String, iconKey: String) {
+        cache.setObject(image, forKey: bannerKey as NSString)
+        lock.withLock {
+            misses.remove(bannerKey)
+            misses.remove(iconKey)
+        }
+    }
+
+    private func cachedRemoteBanner(appID: String) -> ArtworkResolution? {
+        guard let url = RemoteArtworkFetcher.bannerCacheURL(appID: appID, in: artworkCacheDir),
+              FileManager.default.fileExists(atPath: url.path),
+              let img = Self.decodeImage(at: url),
+              Self.isWideArtwork(img)
+        else { return nil }
+        return ArtworkResolution(image: img, source: "steam-cache", path: url.path)
     }
 
     // MARK: GOG Galaxy / Epic artwork
