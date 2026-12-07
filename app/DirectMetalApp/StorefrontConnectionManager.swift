@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // First-class PC storefront connection, installation, detection and launch manager.
@@ -252,6 +253,40 @@ enum SimpleQualityPreset: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+// MARK: - Wedged Storefront Recovery (pure, unit-tested)
+
+enum StorefrontRecovery {
+    /// Minimum uptime before a `steam.exe` with no `steamwebhelper.exe` is treated as wedged (avoids killing
+    /// a freshly-booting Steam instance whose CEF helper hasn't spawned yet).
+    static let wedgedSteamMinUptimeSeconds = 20
+
+    static func isSteamWedged(steamUptimeSeconds: Int, hasWebHelper: Bool) -> Bool {
+        !hasWebHelper && steamUptimeSeconds >= wedgedSteamMinUptimeSeconds
+    }
+
+    /// Parses `ps -o etime=` strings (`MM:SS`, `HH:MM:SS`, or `D-HH:MM:SS`) into total seconds.
+    static func parseElapsedSeconds(_ raw: String) -> Int? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var days = 0
+        var timePart = trimmed
+        if let dash = trimmed.firstIndex(of: "-") {
+            guard let d = Int(trimmed[..<dash]), d >= 0 else { return nil }
+            days = d
+            timePart = String(trimmed[trimmed.index(after: dash)...])
+        }
+        let comps = timePart.split(separator: ":").compactMap { Int($0) }
+        switch comps.count {
+        case 2:
+            return days * 86_400 + comps[0] * 60 + comps[1]
+        case 3:
+            return days * 86_400 + comps[0] * 3_600 + comps[1] * 60 + comps[2]
+        default:
+            return nil
+        }
+    }
+}
+
 enum StorefrontConnectionManager {
     /// Validates that a storefront installer URL is HTTPS and on the official vendor host allowlist.
     static func isAllowedInstallerURL(_ url: URL) -> Bool {
@@ -458,15 +493,102 @@ enum StorefrontConnectionManager {
         paths: RuntimePaths,
         extraArgs: [String] = []
     ) throws -> Int32 {
+        let prefixURL = PrefixManager().prefixURL(named: prefixName)
+        var launchArgs = kind.clientLaunchArguments + extraArgs
+        if kind == .steam {
+            recoverWedgedSteamIfNeeded(prefixURL: prefixURL, paths: paths)
+            if extraArgs.isEmpty {
+                launchArgs.append("steam://open/main")
+            }
+        }
+        scheduleWineWindowActivation()
         let res = try RuntimeLauncher.runExecutable(
             exePath: clientExe.path,
             prefixName: prefixName,
-            extraArgs: kind.clientLaunchArguments + extraArgs,
+            extraArgs: launchArgs,
             enableHUD: false,
             engine: .auto,
             virtualDesktop: "off"
         )
+        activateWineWindows()
         return res.exitCode
+    }
+
+    /// Detects an orphaned `steam.exe` whose CEF webhelper (`steamwebhelper.exe`) crashed/exited,
+    /// leaving Steam running headless with zero UI windows, and resets that prefix's wineserver cleanly
+    /// so the new launch opens a fresh visible Steam window.
+    private static func recoverWedgedSteamIfNeeded(prefixURL: URL, paths: RuntimePaths) {
+        let state = inspectRunningSteamProcesses()
+        guard let oldestAge = state.oldestSteamSeconds,
+              StorefrontRecovery.isSteamWedged(steamUptimeSeconds: oldestAge, hasWebHelper: state.hasWebHelper)
+        else { return }
+
+        guard let ws = paths.arm64ecWineserverBin ?? paths.wineserverBin else { return }
+        let proc = Process()
+        proc.executableURL = ws
+        proc.arguments = ["-k"]
+        var env = ProcessInfo.processInfo.environment
+        env["WINEPREFIX"] = prefixURL.path
+        proc.environment = env
+        proc.standardOutput = Pipe()
+        proc.standardError = Pipe()
+        try? proc.run()
+        proc.waitUntilExit()
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+
+    private static func inspectRunningSteamProcesses() -> (oldestSteamSeconds: Int?, hasWebHelper: Bool) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/ps")
+        proc.arguments = ["-axo", "etime=,command="]
+        let outPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = Pipe()
+        do {
+            try proc.run()
+        } catch {
+            return (nil, false)
+        }
+        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self)
+        var oldestSteam: Int?
+        var hasWebHelper = false
+        for rawLine in text.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard let splitIdx = line.firstIndex(where: \.isWhitespace) else { continue }
+            let etime = String(line[..<splitIdx])
+            let cmd = String(line[splitIdx...]).lowercased()
+            if cmd.contains("steamwebhelper.exe") {
+                hasWebHelper = true
+            } else if cmd.contains("steam.exe") {
+                if let secs = StorefrontRecovery.parseElapsedSeconds(etime) {
+                    oldestSteam = max(oldestSteam ?? 0, secs)
+                }
+            }
+        }
+        return (oldestSteam, hasWebHelper)
+    }
+
+    private static func scheduleWineWindowActivation() {
+        for delay in [1.5, 4.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                activateWineWindows()
+            }
+        }
+    }
+
+    static func activateWineWindows() {
+        DispatchQueue.main.async {
+            for app in NSWorkspace.shared.runningApplications {
+                let name = (app.localizedName ?? "").lowercased()
+                let exe = (app.executableURL?.lastPathComponent ?? "").lowercased()
+                if name.contains("wine") || name.contains("steam") || exe.contains("wine") {
+                    app.unhide()
+                    app.activate()
+                }
+            }
+        }
     }
 
     /// Blocking HTTPS download via URLSession with atomic write.

@@ -3742,5 +3742,17 @@ struct DirectMetalTests {
                                      tone: .warning, actionLabel: "Details")
         try expectEqual(actionToast.actionLabel, "Details")
         try expect(tc.dismiss(id: actionToast.id), "actionable toast dismisses cleanly by id")
+
+        // 8. Wedged-Steam recovery detection & `ps etime` parser.
+        try expectEqual(StorefrontRecovery.parseElapsedSeconds("00:15"), 15)
+        try expectEqual(StorefrontRecovery.parseElapsedSeconds("08:38:01"), 8 * 3600 + 38 * 60 + 1)
+        try expectEqual(StorefrontRecovery.parseElapsedSeconds("2-01:02:03"), 2 * 86_400 + 3600 + 120 + 3)
+        try expectNil(StorefrontRecovery.parseElapsedSeconds("invalid"))
+        try expect(!StorefrontRecovery.isSteamWedged(steamUptimeSeconds: 5, hasWebHelper: false),
+                   "freshly booting Steam is not wedged yet")
+        try expect(!StorefrontRecovery.isSteamWedged(steamUptimeSeconds: 300, hasWebHelper: true),
+                   "Steam with active steamwebhelper is healthy")
+        try expect(StorefrontRecovery.isSteamWedged(steamUptimeSeconds: 300, hasWebHelper: false),
+                   "long-running Steam with zero steamwebhelper is wedged")
     }
 }

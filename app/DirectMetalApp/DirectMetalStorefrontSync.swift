@@ -467,12 +467,23 @@ extension DirectMetalViewModel {
         showToast("Opening \(kind.displayName)…", systemImage: "arrow.up.forward.app", tone: .accent)
 
         DispatchQueue.global(qos: .userInitiated).async {
-            _ = try? StorefrontConnectionManager.launchClient(kind, clientExe: exe, prefixName: prefix, paths: paths)
-            DispatchQueue.main.async {
-                self.activeStorefrontTask = nil
-                self.storefrontTaskPhase = ""
-                self.statusMessage = "Syncing \(kind.displayName) library…"
-                self.scanLibrary()
+            do {
+                _ = try StorefrontConnectionManager.launchClient(kind, clientExe: exe, prefixName: prefix, paths: paths)
+                DispatchQueue.main.async {
+                    self.activeStorefrontTask = nil
+                    self.storefrontTaskPhase = ""
+                    self.statusMessage = "Syncing \(kind.displayName) library…"
+                    self.scanLibrary()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.activeStorefrontTask = nil
+                    self.storefrontTaskPhase = ""
+                    self.storefrontTaskError = error.localizedDescription
+                    self.statusMessage = "Could not open \(kind.displayName): \(error.localizedDescription)"
+                    self.showToast("Couldn’t open \(kind.displayName)",
+                                   systemImage: "exclamationmark.triangle.fill", tone: .danger)
+                }
             }
         }
     }
