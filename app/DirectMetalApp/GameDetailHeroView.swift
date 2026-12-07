@@ -12,6 +12,11 @@ struct GameDetailHero: View {
     @State private var renameDraft = ""
 
     private var isRunningThis: Bool { vm.runningGameID == entry.id }
+    private var isInstallingThis: Bool { vm.installingGameID == entry.id }
+    private var isActiveThis: Bool { isRunningThis || isInstallingThis }
+    private var isBlockedByOther: Bool {
+        (vm.isRunning && !isRunningThis) || (vm.installingGameID != nil && !isInstallingThis) || vm.runtimePaths == nil
+    }
 
     private var realMetadata: String? {
         var parts: [String] = []
@@ -64,18 +69,19 @@ struct GameDetailHero: View {
         HStack(spacing: 10) {
             Button { vm.play(e) } label: {
                 HStack(spacing: 7) {
-                    if isRunningThis {
+                    if isActiveThis {
                         ProgressView().controlSize(.small).tint(DMColor.ctaInk)
+                        Text(isInstallingThis ? "Opening Steam…" : (vm.launchStatusText.hasPrefix("Playing") ? "Playing…" : "Launching…"))
                     } else {
-                        Image(systemName: "play.fill").font(.system(size: 12, weight: .bold))
+                        Image(systemName: e.primaryActionSystemImage).font(.system(size: 12, weight: .bold))
+                        Text(e.primaryActionTitle)
                     }
-                    Text(isRunningThis ? "Playing…" : "Play")
                 }
-                .frame(minWidth: 92)
+                .frame(minWidth: 96)
             }
             .buttonStyle(DMPrimaryButtonStyle(large: true))
-            .disabled(vm.isRunning || vm.runtimePaths == nil)
-            .help("Play \(e.title) (⌘↩)")
+            .opacity(isBlockedByOther ? 0.58 : 1.0)
+            .help("\(e.primaryActionTitle) \(e.title) (⌘↩)")
 
             Button { vm.toggleFavorite(e) } label: {
                 Image(systemName: e.isFavorite ? "star.fill" : "star")

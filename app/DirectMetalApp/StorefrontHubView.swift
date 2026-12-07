@@ -271,7 +271,7 @@ struct StorefrontCard: View {
                 if status?.canOpenClient == true {
                     Button("Open \(kind.shortName)") { vm.openStorefront(kind) }
                         .buttonStyle(DMPrimaryButtonStyle())
-                        .disabled(otherTaskRunning || vm.runtimePaths == nil)
+                        .opacity((otherTaskRunning || vm.runtimePaths == nil) ? 0.58 : 1.0)
                 }
                 Button("Games") {
                     if let onViewGames { onViewGames(kind) } else { vm.selectStorefrontFilter(kind) }
@@ -283,7 +283,7 @@ struct StorefrontCard: View {
             HStack(spacing: DMSpacing.sm) {
                 Button("Connect \(kind.shortName)") { vm.connectStorefront(kind) }
                     .buttonStyle(DMPrimaryButtonStyle())
-                    .disabled(otherTaskRunning || vm.runtimePaths == nil)
+                    .opacity((otherTaskRunning || vm.runtimePaths == nil) ? 0.58 : 1.0)
                 Spacer(minLength: 0)
             }
         }

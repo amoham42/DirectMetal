@@ -3720,5 +3720,27 @@ struct DirectMetalTests {
         try expectEqual(resolved.pixelWidth, 460)
         try expectEqual(resolved.pixelHeight, 215)
         try expect(GameArtworkManager.isWideArtwork(resolved.image), "cached banner must classify as wide artwork")
+
+        // 7. Primary action state & toast action labels for installed vs uninstalled Steam vs missing exe.
+        let liveExe = tempRoot.appendingPathComponent("real_game.exe")
+        try Data([0x4D, 0x5A]).write(to: liveExe)
+        let installedEntry = GameLibraryEntry(title: "Installed", exePath: liveExe.path, prefixName: "default")
+        var uninstalledSteam = GameLibraryEntry(title: "Apex Legends", exePath: "", prefixName: "steam", storeSource: "steam")
+        uninstalledSteam.steamAppID = "1172470"
+        let missingStandalone = GameLibraryEntry(title: "Missing", exePath: "/nonexistent/missing.exe", prefixName: "default")
+        try expect(installedEntry.isExecutableInstalled, "existing exe is installed")
+        try expectEqual(installedEntry.primaryActionTitle, "Play")
+        try expect(!uninstalledSteam.isExecutableInstalled, "empty exePath is not installed")
+        try expect(uninstalledSteam.canInstallViaSteam, "uninstalled Steam catalog entry can install via Steam")
+        try expectEqual(uninstalledSteam.primaryActionTitle, "Install")
+        try expect(!missingStandalone.isExecutableInstalled, "nonexistent exe is not installed")
+        try expect(!missingStandalone.canInstallViaSteam, "non-Steam entry cannot install via Steam")
+        try expectEqual(missingStandalone.primaryActionTitle, "Locate")
+
+        var tc = DMToastCenter()
+        let actionToast = tc.present("Apex Legends exited", systemImage: "exclamationmark.triangle.fill",
+                                     tone: .warning, actionLabel: "Details")
+        try expectEqual(actionToast.actionLabel, "Details")
+        try expect(tc.dismiss(id: actionToast.id), "actionable toast dismisses cleanly by id")
     }
 }

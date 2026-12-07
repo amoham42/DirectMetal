@@ -28,6 +28,8 @@ final class DirectMetalViewModel: ObservableObject {
     @Published var attestationRunning: Bool = false
     @Published var statusMessage: String = "Ready"
     @Published var runningGameID: String?
+    @Published var installingGameID: String?
+    @Published var launchStatusText: String = ""
     @Published var isScanning: Bool = false
     @Published var isCacheBusy: Bool = false
     @Published var showImportSheet: Bool = false
@@ -114,6 +116,7 @@ final class DirectMetalViewModel: ObservableObject {
     @Published var lastLaunches: [String: LaunchDiagnostics] = [:]
     /// Floating glass toast feedback (DirectMetalFeedbackViews.swift); auto-dismisses after 2.8 s.
     @Published var toastCenter = DMToastCenter()
+    var toastAction: (() -> Void)?
     /// Games whose failed-launch Recovery Card the user dismissed (cleared on the next launch).
     @Published var dismissedRecoveryIDs: Set<String> = []
 
@@ -266,7 +269,10 @@ final class DirectMetalViewModel: ObservableObject {
     // MARK: Menu commands
 
     func playSelected() {
-        guard canPlaySelected, let entry = selectedEntry else { return }
+        guard let entry = selectedEntry else {
+            showToast("Select a game first", systemImage: "gamecontroller", tone: .neutral)
+            return
+        }
         play(entry)
     }
 
@@ -411,10 +417,14 @@ final class DirectMetalViewModel: ObservableObject {
         }
         if report.appliedCount > 0 {
             statusMessage = "Synced \(report.appliedCount) game\(report.appliedCount == 1 ? "" : "s") with community profiles (\(report.skippedCustomizedCount) customized preserved)."
+            showToast("Synced \(report.appliedCount) game profile\(report.appliedCount == 1 ? "" : "s")",
+                      systemImage: "sparkles", tone: .success)
         } else if report.skippedCustomizedCount > 0 {
             statusMessage = "All \(report.alreadyMatchedCount) matched games up to date (\(report.skippedCustomizedCount) customized preserved)."
+            showToast("Game profiles are up to date", systemImage: "checkmark.circle.fill", tone: .neutral)
         } else {
             statusMessage = "Library already synced with community profiles (\(report.alreadyMatchedCount) matched)."
+            showToast("Game profiles are up to date", systemImage: "checkmark.circle.fill", tone: .neutral)
         }
         return report
     }
@@ -447,11 +457,18 @@ final class DirectMetalViewModel: ObservableObject {
     }
 
     func scanLibrary(extraDirs: [String] = []) {
-        guard !isScanning else { return }
+        guard !isScanning else {
+            showToast("Already syncing libraries…", systemImage: "arrow.clockwise", tone: .neutral)
+            return
+        }
+        let hadExistingLibrary = !library.isEmpty
         isScanning = true
         statusMessage = extraDirs.isEmpty
             ? "Scanning prefixes, Steam libraries and game folders…"
             : "Scanning \(extraDirs.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", "))…"
+        if hadExistingLibrary || !extraDirs.isEmpty {
+            showToast("Syncing libraries…", systemImage: "arrow.clockwise", tone: .accent)
+        }
         let before = Set(library.map(\.id))
         DispatchQueue.global(qos: .userInitiated).async {
             let result = GameLibraryManager().scanKnownLocations(extraDirs: extraDirs)
@@ -473,6 +490,9 @@ final class DirectMetalViewModel: ObservableObject {
                     : "Synced \(added.count) new game\(added.count == 1 ? "" : "s") (\(result.count) total)."
                 if !added.isEmpty, !before.isEmpty || !extraDirs.isEmpty {
                     self.showToast(LibrarySyncMerge.toastMessage(added: added), systemImage: "sparkles", tone: .success)
+                } else if hadExistingLibrary || !extraDirs.isEmpty {
+                    self.showToast("Library up to date (\(result.count) game\(result.count == 1 ? "" : "s"))",
+                                   systemImage: "checkmark.circle.fill", tone: .neutral)
                 }
                 self.refreshStorefronts()
             }
@@ -489,6 +509,8 @@ final class DirectMetalViewModel: ObservableObject {
             showToast("Added \(entry.title)", systemImage: "plus.circle.fill", tone: .success)
         } catch {
             statusMessage = "Could not add \(URL(fileURLWithPath: path).lastPathComponent): \(error)"
+            showToast("Couldn’t add \(URL(fileURLWithPath: path).lastPathComponent)",
+                      systemImage: "exclamationmark.triangle.fill", tone: .warning)
         }
     }
 
@@ -515,6 +537,7 @@ final class DirectMetalViewModel: ObservableObject {
                 addExe(path: url.path)
             } else {
                 statusMessage = "Ignored \(url.lastPathComponent) — drop a Windows .exe or a game folder."
+                showToast("Drop a Windows .exe or game folder", systemImage: "exclamationmark.triangle.fill", tone: .warning)
             }
         }
         if !dirs.isEmpty { scanLibrary(extraDirs: dirs) }
@@ -557,12 +580,19 @@ final class DirectMetalViewModel: ObservableObject {
             let updated = try manager.addOrUpdate(exePath: entry.exePath)
             reloadLibrary(select: updated.id)
             statusMessage = "Re-inspected \(updated.title): \(updated.architecture) \(updated.detectedAPIs.joined(separator: " + "))."
+            showToast("Re-inspected \(updated.title)", systemImage: "checkmark.circle.fill", tone: .success)
         } catch {
             statusMessage = "Inspect error: \(error)"
+            showToast("Couldn’t inspect \(entry.title)", systemImage: "exclamationmark.triangle.fill", tone: .warning)
         }
     }
 
     func revealInFinder(_ entry: GameLibraryEntry) {
+        guard entry.isExecutableInstalled else {
+            showToast("\(entry.title) isn’t installed on disk yet",
+                      systemImage: "folder.badge.questionmark", tone: .warning)
+            return
+        }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.exePath)])
     }
 
@@ -592,8 +622,10 @@ final class DirectMetalViewModel: ObservableObject {
             let gameCount = backup.games.count
             let profileCount = backup.controllerProfiles.count
             statusMessage = "Exported library backup (\(gameCount) game\(gameCount == 1 ? "" : "s"), \(profileCount) controller profile\(profileCount == 1 ? "" : "s")) to \(url.lastPathComponent)."
+            showToast("Exported backup (\(gameCount) games)", systemImage: "checkmark.circle.fill", tone: .success)
         } catch {
             statusMessage = "Library backup export failed: \(error)"
+            showToast("Backup export failed", systemImage: "exclamationmark.triangle.fill", tone: .warning)
         }
     }
 
@@ -611,8 +643,11 @@ final class DirectMetalViewModel: ObservableObject {
             reloadLibrary()
             let controllerCount = summary.controllerProfilesRestored
             statusMessage = "Imported backup from \(url.lastPathComponent) — \(summary.added) added, \(summary.skipped) skipped, \(controllerCount) controller profile\(controllerCount == 1 ? "" : "s") restored."
+            showToast("Imported \(summary.added) game\(summary.added == 1 ? "" : "s") from backup",
+                      systemImage: "checkmark.circle.fill", tone: .success)
         } catch {
             statusMessage = "Library backup import failed: \(error)"
+            showToast("Backup import failed", systemImage: "exclamationmark.triangle.fill", tone: .warning)
         }
     }
 
@@ -625,16 +660,19 @@ final class DirectMetalViewModel: ObservableObject {
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         statusMessage = "Building privacy-redacted diagnostics support bundle…"
+        showToast("Exporting diagnostics bundle…", systemImage: "doc.zipper", tone: .accent)
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let res = try SupportBundleExporter.exportBundle(to: url.path)
                 DispatchQueue.main.async {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: res.archivePath)])
                     self.statusMessage = "Exported diagnostics bundle (\(res.includedFiles.count) files, paths redacted) to \(url.lastPathComponent)."
+                    self.showToast("Exported diagnostics bundle", systemImage: "checkmark.circle.fill", tone: .success)
                 }
             } catch {
                 DispatchQueue.main.async {
                     self.statusMessage = "Diagnostics bundle export failed: \(error)"
+                    self.showToast("Diagnostics export failed", systemImage: "exclamationmark.triangle.fill", tone: .warning)
                 }
             }
         }
@@ -643,19 +681,51 @@ final class DirectMetalViewModel: ObservableObject {
     // MARK: Launch
 
     func play(_ entry: GameLibraryEntry) {
-        guard runningGameID == nil else { return }
-        guard let current = library.first(where: { $0.id == entry.id }) else { return }
-        guard FileManager.default.fileExists(atPath: current.exePath) else {
-            statusMessage = "Executable missing: \(current.exePath)"
+        if let activeID = runningGameID {
+            let activeTitle = library.first(where: { $0.id == activeID })?.title ?? "Another game"
+            showToast("\(activeTitle) is already running", systemImage: "play.circle.fill", tone: .neutral)
+            return
+        }
+        if installingGameID != nil {
+            showToast("Opening Steam — please wait…", systemImage: "arrow.down.circle", tone: .neutral)
+            return
+        }
+        guard runtimePaths != nil else {
+            statusMessage = "DirectMetal runtime not installed."
+            showToast("Install the DirectMetal runtime first", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+            return
+        }
+        guard let current = library.first(where: { $0.id == entry.id }) else {
+            showToast("\(entry.title) is no longer in your library", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+            return
+        }
+        guard current.isExecutableInstalled else {
+            if let appID = current.steamAppID, SteamLibraryLocator.isAppID(appID) {
+                installSteamGame(current, appID: appID)
+            } else {
+                statusMessage = "Executable missing: \(current.exePath)"
+                showToast("\(current.title) isn’t installed — executable not found",
+                          systemImage: "exclamationmark.triangle.fill", tone: .warning,
+                          actionLabel: "Locate…") { [weak self] in
+                    self?.openAddPanel()
+                }
+            }
             return
         }
         manager.recordLaunch(id: current.id)
         reloadLibrary()
         dismissedRecoveryIDs.remove(current.id)
         runningGameID = current.id
+        launchStatusText = "Launching \(current.title)…"
         statusMessage = "Launching \(current.title) — cloning APFS prefix “\(current.launchPrefixName)” & starting DirectMetal…"
+        showToast("Launching \(current.title)…", systemImage: "play.circle.fill", tone: .accent)
         let startedAt = Date()
         let gpu = gpuSummary
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, self.runningGameID == current.id else { return }
+            self.launchStatusText = "Playing \(current.title)"
+        }
 
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -681,6 +751,7 @@ final class DirectMetalViewModel: ObservableObject {
                                                                upscaleMode: current.upscaleMode))
                 DispatchQueue.main.async {
                     self.runningGameID = nil
+                    self.launchStatusText = ""
                     self.manager.recordSessionDuration(id: current.id, seconds: result.elapsedSeconds)
                     self.reloadLibrary()
                     self.lastLaunches[current.id] = diagnostics
@@ -690,6 +761,21 @@ final class DirectMetalViewModel: ObservableObject {
                         current.title, result.exitCode, result.elapsedSeconds, result.activeEngine, result.cloneMs,
                         result.sandboxed ? ", seatbelt" : ""
                     )
+                    if LaunchRecovery.isFailure(exitCode: result.exitCode, failure: nil) {
+                        self.showToast("\(current.title) closed unexpectedly (exit \(result.exitCode))",
+                                       systemImage: "exclamationmark.triangle.fill", tone: .danger,
+                                       actionLabel: "Details") { [weak self] in
+                            self?.openGameDetailsAndTriage(current.id)
+                        }
+                    } else if result.elapsedSeconds < 3.0 {
+                        self.showToast("\(current.title) exited right away — check Steam or logs",
+                                       systemImage: "exclamationmark.triangle.fill", tone: .warning,
+                                       actionLabel: "Details") { [weak self] in
+                            self?.openGameDetailsAndTriage(current.id)
+                        }
+                    } else {
+                        self.showToast("\(current.title) closed", systemImage: "checkmark.circle.fill", tone: .neutral)
+                    }
                 }
             } catch {
                 let diagnostics = LaunchDiagnostics.capture(entry: current, startedAt: startedAt, result: nil,
@@ -698,10 +784,13 @@ final class DirectMetalViewModel: ObservableObject {
                                                                upscaleMode: current.upscaleMode))
                 DispatchQueue.main.async {
                     self.runningGameID = nil
+                    self.launchStatusText = ""
                     self.lastLaunches[current.id] = diagnostics
                     self.statusMessage = "Launch failed: \(error)"
                     self.showToast("Couldn’t start \(current.title)", systemImage: "exclamationmark.triangle.fill",
-                                   tone: .danger)
+                                   tone: .danger, actionLabel: "Details") { [weak self] in
+                        self?.openGameDetailsAndTriage(current.id)
+                    }
                 }
             }
         }

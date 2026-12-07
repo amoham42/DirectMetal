@@ -174,25 +174,44 @@ struct AppleGamesTopChrome: View {
     }
 }
 
-/// Floating bottom-center HUD: only renders when a toast is shown or a game is actively running.
+/// Floating bottom-center HUD: renders live launch/install progress and transient toasts.
 struct AppleGamesBottomHUD: View {
     @ObservedObject var vm: DirectMetalViewModel
     @ObservedObject var peripherals: PeripheralMonitor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var activeEntry: GameLibraryEntry? {
+        let activeID = vm.runningGameID ?? vm.installingGameID
+        guard let activeID else { return nil }
+        return vm.library.first(where: { $0.id == activeID })
+    }
+
+    private var isLaunchingOrInstalling: Bool {
+        vm.installingGameID != nil || vm.launchStatusText.hasPrefix("Launching") || vm.launchStatusText.hasPrefix("Opening")
+    }
+
     var body: some View {
-        Group {
+        VStack(spacing: 8) {
             if let toast = vm.toast {
-                DMToastBanner(toast: toast) { vm.dismissToast(id: toast.id) }
-                    .id(toast.id)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            } else if let runningID = vm.runningGameID,
-                      let running = vm.library.first(where: { $0.id == runningID }) {
+                DMToastBanner(
+                    toast: toast,
+                    onDismiss: { vm.dismissToast(id: toast.id) },
+                    onAction: toast.actionLabel == nil ? nil : { vm.triggerToastAction() }
+                )
+                .id(toast.id)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+
+            if let active = activeEntry {
                 HStack(spacing: 9) {
-                    DMStatusDot(tone: .success, size: 7, pulsing: true)
-                    GameArtworkView(entry: running, style: .icon, size: 20)
-                    Text(running.title)
-                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    if isLaunchingOrInstalling {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        DMStatusDot(tone: .success, size: 7, pulsing: true)
+                    }
+                    GameArtworkView(entry: active, style: .icon, size: 20)
+                    Text(vm.launchStatusText.isEmpty ? active.title : vm.launchStatusText)
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(DMColor.ink)
                         .lineLimit(1)
                 }
@@ -207,5 +226,6 @@ struct AppleGamesBottomHUD: View {
         .padding(.bottom, 16)
         .animation(reduceMotion ? nil : DMMotion.smooth, value: vm.toast?.id)
         .animation(reduceMotion ? nil : DMMotion.smooth, value: vm.runningGameID)
+        .animation(reduceMotion ? nil : DMMotion.smooth, value: vm.installingGameID)
     }
 }

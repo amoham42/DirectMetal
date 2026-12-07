@@ -10,6 +10,7 @@ import SwiftUI
 struct DMToastBanner: View {
     let toast: DMToast
     let onDismiss: () -> Void
+    var onAction: (() -> Void)? = nil
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -23,31 +24,45 @@ struct DMToastBanner: View {
 
     var body: some View {
         let shape = Capsule(style: .continuous)
-        Button(action: onDismiss) {
-            HStack(spacing: DMSpacing.sm + 1) {
-                TrazoStickerView(sticker: sticker, size: 20)
-                Text(toast.message)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(DMColor.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+        HStack(spacing: DMSpacing.sm + 2) {
+            Button(action: onDismiss) {
+                HStack(spacing: DMSpacing.sm + 1) {
+                    TrazoStickerView(sticker: sticker, size: 19)
+                    Text(toast.message)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(DMColor.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, DMSpacing.lg)
-            .padding(.vertical, 9)
-            .frame(maxWidth: 460)
-            .background(.regularMaterial, in: shape)
-            .background(toast.tone.fill.opacity(0.45), in: shape)
-            .overlay(DMSpecularCapsuleRim(emphasized: hovering))
-            .shadow(color: .black.opacity(0.16), radius: 18, y: 6)
-            .scaleEffect(hovering && !reduceMotion ? 1.02 : 1)
-            .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
-            .contentShape(shape)
+            .buttonStyle(.plain)
+
+            if let actionLabel = toast.actionLabel, let onAction {
+                Button(action: onAction) {
+                    Text(actionLabel)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(DMColor.ctaInk)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(DMColor.ctaFill, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.leading, DMSpacing.lg)
+        .padding(.trailing, toast.actionLabel == nil ? DMSpacing.lg : 8)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 520)
+        .background(.regularMaterial, in: shape)
+        .background(toast.tone.fill.opacity(0.45), in: shape)
+        .overlay(DMSpecularCapsuleRim(emphasized: hovering))
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
+        .scaleEffect(hovering && !reduceMotion ? 1.015 : 1)
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
         .onHover { hovering = $0 }
         .help("Click to dismiss")
         .accessibilityLabel(toast.message)
-        .accessibilityAddTraits(.isStaticText)
     }
 }
 

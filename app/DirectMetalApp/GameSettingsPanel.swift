@@ -47,7 +47,14 @@ struct GameQuickControlsCard: View {
                     .pickerStyle(.segmented)
                 }
                 DMSettingRow(title: "Frame Rate Limit", caption: "Lower limits run cooler and quieter") {
-                    Picker("Frame Rate Limit", selection: vm.binding(e, \.fpsCap)) {
+                    Picker("Frame Rate Limit", selection: Binding(
+                        get: { vm.library.first(where: { $0.id == e.id })?.fpsCap ?? e.fpsCap },
+                        set: { cap in
+                            vm.update(e.id) { $0.fpsCap = cap }
+                            vm.showToast(cap == 0 ? "Frame rate limit: Auto" : "Frame rate limit: \(cap) FPS",
+                                         systemImage: "gauge.with.dots.needle.67percent", tone: .neutral)
+                        }
+                    )) {
                         ForEach(frameRateOptions(e), id: \.cap) { opt in
                             Text(opt.label).tag(opt.cap)
                         }
@@ -56,9 +63,16 @@ struct GameQuickControlsCard: View {
                     .frame(width: 130)
                 }
                 DMSettingRow(title: "Show FPS Counter", caption: "Frame rate overlay while you play") {
-                    Toggle("Show FPS Counter", isOn: vm.binding(e, \.enableHUD))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
+                    Toggle("Show FPS Counter", isOn: Binding(
+                        get: { vm.library.first(where: { $0.id == e.id })?.enableHUD ?? e.enableHUD },
+                        set: { enabled in
+                            vm.update(e.id) { $0.enableHUD = enabled }
+                            vm.showToast(enabled ? "FPS counter enabled" : "FPS counter off",
+                                         systemImage: "speedometer", tone: .neutral)
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
                 DMSettingRow(title: "Controller", caption: controllerCaption, showsDivider: false) {
                     HStack(spacing: DMSpacing.sm) {

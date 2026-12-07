@@ -12,18 +12,21 @@ struct DMToast: Identifiable, Equatable {
     let message: String
     let systemImage: String
     let tone: DMTone
+    var actionLabel: String? = nil
 }
 
 /// One toast at a time: a newer toast replaces the current one, and a stale auto-dismiss timer can never
 /// dismiss the toast that replaced it.
 struct DMToastCenter: Equatable {
     static let autoDismissSeconds: Double = 2.8
+    static let extendedDismissSeconds: Double = 4.5
 
     private(set) var current: DMToast?
 
     @discardableResult
-    mutating func present(_ message: String, systemImage: String, tone: DMTone, id: UUID = UUID()) -> DMToast {
-        let toast = DMToast(id: id, message: message, systemImage: systemImage, tone: tone)
+    mutating func present(_ message: String, systemImage: String, tone: DMTone,
+                          actionLabel: String? = nil, id: UUID = UUID()) -> DMToast {
+        let toast = DMToast(id: id, message: message, systemImage: systemImage, tone: tone, actionLabel: actionLabel)
         current = toast
         return toast
     }
@@ -34,6 +37,31 @@ struct DMToastCenter: Equatable {
         guard current?.id == id else { return false }
         current = nil
         return true
+    }
+}
+
+extension GameLibraryEntry {
+    /// True when the entry points to a real Windows executable present on disk.
+    var isExecutableInstalled: Bool {
+        let trimmed = exePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && FileManager.default.fileExists(atPath: trimmed)
+    }
+
+    /// True when the entry is an owned Steam title not yet downloaded on disk.
+    var canInstallViaSteam: Bool {
+        !isExecutableInstalled && (steamAppID.map(SteamLibraryLocator.isAppID) ?? false)
+    }
+
+    var primaryActionTitle: String {
+        if isExecutableInstalled { return "Play" }
+        if canInstallViaSteam { return "Install" }
+        return "Locate"
+    }
+
+    var primaryActionSystemImage: String {
+        if isExecutableInstalled { return "play.fill" }
+        if canInstallViaSteam { return "arrow.down.circle.fill" }
+        return "folder"
     }
 }
 
@@ -119,16 +147,92 @@ enum LaunchRecovery {
 extension DirectMetalViewModel {
     var toast: DMToast? { toastCenter.current }
 
-    /// Floating glass toast for a user action; replaces any visible toast and auto-dismisses after 2.8 s.
-    func showToast(_ message: String, systemImage: String = "checkmark.circle.fill", tone: DMTone = .success) {
-        let shown = toastCenter.present(message, systemImage: systemImage, tone: tone)
-        DispatchQueue.main.asyncAfter(deadline: .now() + DMToastCenter.autoDismissSeconds) { [weak self] in
+    /// Floating glass toast for a user action; replaces any visible toast and auto-dismisses cleanly.
+    func showToast(_ message: String, systemImage: String = "checkmark.circle.fill", tone: DMTone = .success,
+                   actionLabel: String? = nil, onAction: (() -> Void)? = nil) {
+        let shown = toastCenter.present(message, systemImage: systemImage, tone: tone, actionLabel: actionLabel)
+        toastAction = onAction
+        let duration = (tone == .warning || tone == .danger || actionLabel != nil)
+            ? DMToastCenter.extendedDismissSeconds
+            : DMToastCenter.autoDismissSeconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             self?.dismissToast(id: shown.id)
         }
     }
 
     func dismissToast(id: UUID) {
-        toastCenter.dismiss(id: id)
+        if toastCenter.dismiss(id: id) {
+            toastAction = nil
+        }
+    }
+
+    func triggerToastAction() {
+        let action = toastAction
+        if let id = toastCenter.current?.id {
+            dismissToast(id: id)
+        }
+        action?()
+    }
+
+    /// Opens a game's detail page and surfaces Crash Triage for immediate inspection.
+    func openGameDetailsAndTriage(_ gameID: String) {
+        selectedID = gameID
+        showStorefrontsView = false
+        showGalleryView = false
+        openLogTriage()
+    }
+
+    /// Opens the Windows Steam client inside its DirectMetal prefix with `steam://install/<appID>`
+    /// so owned catalog titles that aren't downloaded yet install in one click.
+    func installSteamGame(_ entry: GameLibraryEntry, appID: String) {
+        guard installingGameID == nil else {
+            showToast("Opening Steam — please wait…", systemImage: "arrow.down.circle", tone: .neutral)
+            return
+        }
+        guard let paths = runtimePaths else {
+            showToast("Install the DirectMetal runtime first", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+            return
+        }
+        let status = storefrontStatuses[.steam] ?? StorefrontConnectionManager.detect(.steam, library: library)
+        guard let exe = status.clientExecutable, let prefix = status.prefixName else {
+            showStorefrontsView = true
+            showToast("Connect Steam first to install \(entry.title)",
+                      systemImage: "exclamationmark.triangle.fill", tone: .warning)
+            return
+        }
+
+        installingGameID = entry.id
+        launchStatusText = "Opening Steam to install \(entry.title)…"
+        statusMessage = "Opening Steam to install \(entry.title)…"
+        showToast("Opening Steam to install \(entry.title)…", systemImage: "arrow.down.circle.fill", tone: .accent)
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                _ = try StorefrontConnectionManager.launchClient(
+                    .steam,
+                    clientExe: exe,
+                    prefixName: prefix,
+                    paths: paths,
+                    extraArgs: ["steam://install/\(appID)"]
+                )
+                DispatchQueue.main.async {
+                    self.installingGameID = nil
+                    self.launchStatusText = ""
+                    self.statusMessage = "Sent install request for \(entry.title) to Steam."
+                    self.showToast("Steam install opened for \(entry.title)",
+                                   systemImage: "arrow.down.circle.fill", tone: .success)
+                    self.quietSyncLibrary(force: true)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.installingGameID = nil
+                    self.launchStatusText = ""
+                    self.statusMessage = "Could not open Steam for \(entry.title): \(error.localizedDescription)"
+                    self.showToast("Couldn’t open Steam for \(entry.title)",
+                                   systemImage: "exclamationmark.triangle.fill", tone: .danger)
+                }
+            }
+        }
     }
 
     /// Most recent launch of `gameID` when it failed and the user has not dismissed its Recovery Card.
@@ -276,10 +380,14 @@ extension DirectMetalViewModel {
     }
 
     func connectStorefront(_ kind: StorefrontKind) {
-        guard activeStorefrontTask == nil else { return }
+        if let busy = activeStorefrontTask {
+            showToast("\(busy.displayName) is already busy", systemImage: "hourglass", tone: .neutral)
+            return
+        }
         guard let paths = runtimePaths else {
             storefrontTaskError = StorefrontConnectionError.runtimeMissing.localizedDescription
             statusMessage = "Install the runtime first to connect \(kind.displayName)."
+            showToast("Install the DirectMetal runtime first", systemImage: "exclamationmark.triangle.fill", tone: .warning)
             return
         }
         // If already installed in a managed prefix, launch it directly for login/downloads!
@@ -338,9 +446,13 @@ extension DirectMetalViewModel {
     }
 
     func openStorefront(_ kind: StorefrontKind) {
-        guard activeStorefrontTask == nil else { return }
+        if let busy = activeStorefrontTask {
+            showToast("\(busy.displayName) is already open", systemImage: "arrow.up.forward.app", tone: .neutral)
+            return
+        }
         guard let paths = runtimePaths else {
             statusMessage = "Install the runtime first to open \(kind.displayName)."
+            showToast("Install the DirectMetal runtime first", systemImage: "exclamationmark.triangle.fill", tone: .warning)
             return
         }
         guard let st = storefrontStatuses[kind], let exe = st.clientExecutable, let prefix = st.prefixName else {
@@ -352,6 +464,7 @@ extension DirectMetalViewModel {
         storefrontTaskFraction = -1
         storefrontTaskError = nil
         statusMessage = "Opening \(kind.displayName)…"
+        showToast("Opening \(kind.displayName)…", systemImage: "arrow.up.forward.app", tone: .accent)
 
         DispatchQueue.global(qos: .userInitiated).async {
             _ = try? StorefrontConnectionManager.launchClient(kind, clientExe: exe, prefixName: prefix, paths: paths)

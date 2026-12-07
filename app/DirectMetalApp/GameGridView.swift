@@ -228,11 +228,14 @@ struct CleanGameCard: View {
     let onOpen: (GameLibraryEntry) -> Void
 
     @State private var hovering = false
-    @State private var pressing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isRunning: Bool { vm.runningGameID == entry.id }
-    private var playDisabled: Bool { vm.isRunning || vm.runtimePaths == nil }
+    private var isInstalling: Bool { vm.installingGameID == entry.id }
+    private var isActive: Bool { isRunning || isInstalling }
+    private var isBusyOther: Bool {
+        (vm.isRunning && !isRunning) || (vm.installingGameID != nil && !isInstalling) || vm.runtimePaths == nil
+    }
 
     /// Only show a subtitle when there is real playtime or a connected storefront.
     private var realSubtitle: String? {
@@ -331,19 +334,27 @@ struct CleanGameCard: View {
                                 }
                             }
                             Spacer(minLength: 4)
-                            if hovering || isRunning {
+                            if hovering || isActive {
                                 Button { vm.play(entry) } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "play.fill").font(.system(size: 9.5, weight: .bold))
-                                        Text("Play").font(.system(size: 12, weight: .bold))
+                                    HStack(spacing: 5) {
+                                        if isActive {
+                                            ProgressView().controlSize(.mini).tint(playInk)
+                                            Text(isInstalling ? "Opening…" : "Launching…")
+                                                .font(.system(size: 11.5, weight: .semibold))
+                                        } else {
+                                            Image(systemName: entry.primaryActionSystemImage)
+                                                .font(.system(size: 9.5, weight: .bold))
+                                            Text(entry.primaryActionTitle)
+                                                .font(.system(size: 12, weight: .semibold))
+                                        }
                                     }
                                     .foregroundStyle(playInk)
                                     .padding(.horizontal, 12)
                                     .frame(height: 28)
                                     .background(playFill, in: Capsule(style: .continuous))
+                                    .opacity(isBusyOther ? 0.58 : 1.0)
                                 }
                                 .buttonStyle(.plain)
-                                .disabled(playDisabled)
                                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
                             }
                         }
@@ -354,16 +365,15 @@ struct CleanGameCard: View {
             .clipShape(shape)
             .overlay(DMSpecularRim(cornerRadius: DMRadius.container, emphasized: hovering))
             .shadow(color: .black.opacity(hovering ? 0.14 : 0.05), radius: hovering ? 14 : 5, y: hovering ? 6 : 2)
-            .scaleEffect(pressing && !reduceMotion ? 0.985 : (lifted ? 1.015 : 1.0))
+            .scaleEffect(lifted ? 1.015 : 1.0)
             .offset(y: lifted ? -2 : 0)
             .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
-            .animation(reduceMotion ? nil : DMMotion.snappy, value: pressing)
+            .animation(reduceMotion ? nil : DMMotion.snappy, value: isActive)
             .contentShape(shape)
             .onHover { hovering = $0 }
             .onTapGesture { onOpen(entry) }
-            .onLongPressGesture(minimumDuration: 0, maximumDistance: 12, pressing: { pressing = $0 }, perform: {})
             .contextMenu {
-                Button("Play") { vm.play(entry) }.disabled(playDisabled)
+                Button(entry.primaryActionTitle) { vm.play(entry) }
                 Button(entry.isFavorite ? "Remove from Favorites" : "Add to Favorites") { vm.toggleFavorite(entry) }
                 Divider()
                 Button("Show in Finder") { vm.revealInFinder(entry) }

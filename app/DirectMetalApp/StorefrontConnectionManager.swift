@@ -455,12 +455,13 @@ enum StorefrontConnectionManager {
         _ kind: StorefrontKind,
         clientExe: URL,
         prefixName: String,
-        paths: RuntimePaths
+        paths: RuntimePaths,
+        extraArgs: [String] = []
     ) throws -> Int32 {
         let res = try RuntimeLauncher.runExecutable(
             exePath: clientExe.path,
             prefixName: prefixName,
-            extraArgs: kind.clientLaunchArguments,
+            extraArgs: kind.clientLaunchArguments + extraArgs,
             enableHUD: false,
             engine: .auto,
             virtualDesktop: "off"
