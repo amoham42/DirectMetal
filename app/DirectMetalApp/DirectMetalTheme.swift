@@ -162,7 +162,7 @@ enum DMSpacing {
     static let lg: CGFloat = 16
     static let xl: CGFloat = 24
     static let xxl: CGFloat = 32
-    static let gutter: CGFloat = 36
+    static let gutter: CGFloat = 28
 }
 
 enum DMFont {
@@ -181,7 +181,8 @@ enum DMLayout {
     static let labelColumn: CGFloat = 148
     static let rowMinHeight: CGFloat = 32
     static let contentMaxWidth: CGFloat = 1120
-    static let topChromeHeight: CGFloat = 58
+    static let detailContentMaxWidth: CGFloat = 920
+    static let topChromeHeight: CGFloat = 56
 }
 
 // MARK: - Spring Motion Tokens
@@ -721,6 +722,107 @@ private struct DMButtonBody: View {
             .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
             .contentShape(shape)
             .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Glass Menu Controls (container-styled so macOS never strips Menu chrome)
+
+struct DMGlassCircleMenu<MenuContent: View>: View {
+    let systemImage: String
+    var size: CGFloat = 34
+    var badge = false
+    var helpText: String? = nil
+    @ViewBuilder var menuContent: () -> MenuContent
+
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Menu {
+            menuContent()
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: size >= 38 ? 13.5 : 13, weight: .semibold))
+                .foregroundStyle(DMColor.ink)
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .frame(width: size, height: size)
+        .background(.ultraThinMaterial, in: Circle())
+        .background((hovering ? DMColor.surfaceRaised : DMColor.surface.opacity(0.65)), in: Circle())
+        .overlay(
+            Circle().strokeBorder(
+                LinearGradient(
+                    colors: [hovering ? DMColor.specularTopHover : DMColor.specularTop, DMColor.specularBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
+        )
+        .overlay(alignment: .topTrailing) {
+            if badge {
+                Circle()
+                    .fill(DMPastel.blush.ink)
+                    .frame(width: 8, height: 8)
+                    .offset(x: -2, y: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .shadow(color: .black.opacity(hovering ? 0.14 : 0.08), radius: 8, y: 3)
+        .scaleEffect(hovering && !reduceMotion ? 1.03 : 1.0)
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
+        .contentShape(Circle())
+        .onHover { hovering = $0 }
+        .help(helpText ?? "")
+    }
+}
+
+struct DMGlassPillMenu<MenuContent: View>: View {
+    let title: String
+    var systemImage: String? = nil
+    var height: CGFloat = 32
+    var helpText: String? = nil
+    @ViewBuilder var menuContent: () -> MenuContent
+
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = Capsule(style: .continuous)
+        Menu {
+            menuContent()
+        } label: {
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+            }
+            .foregroundStyle(hovering ? DMColor.ink : DMColor.inkMuted)
+            .padding(.horizontal, 12)
+            .frame(height: height)
+            .contentShape(shape)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(height: height)
+        .background(.ultraThinMaterial, in: shape)
+        .background((hovering ? DMColor.surfaceRaised : DMColor.surface.opacity(0.65)), in: shape)
+        .overlay(DMSpecularCapsuleRim(emphasized: hovering))
+        .shadow(color: .black.opacity(hovering ? 0.10 : 0.04), radius: 6, y: 2)
+        .animation(reduceMotion ? nil : DMMotion.snappy, value: hovering)
+        .contentShape(shape)
+        .onHover { hovering = $0 }
+        .help(helpText ?? "")
     }
 }
 

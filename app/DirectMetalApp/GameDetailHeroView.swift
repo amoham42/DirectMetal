@@ -38,7 +38,7 @@ struct GameDetailHero: View {
                         .textSelection(.enabled)
                     if let meta = realMetadata {
                         Text(meta)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(DMColor.inkMuted)
                     }
                     actionRow(e)
@@ -48,10 +48,10 @@ struct GameDetailHero: View {
             }
             .padding(.horizontal, DMSpacing.gutter)
             .padding(.bottom, 26)
-            .frame(maxWidth: DMLayout.contentMaxWidth, alignment: .leading)
+            .frame(maxWidth: DMLayout.detailContentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .frame(height: 276)
+        .frame(height: 280)
         .frame(maxWidth: .infinity)
         .alert("Rename Game", isPresented: $showRename) {
             TextField("Title", text: $renameDraft)
@@ -95,7 +95,7 @@ struct GameDetailHero: View {
     }
 
     private func overflowMenu(_ e: GameLibraryEntry) -> some View {
-        Menu {
+        DMGlassCircleMenu(systemImage: "ellipsis", size: 38, helpText: "More actions") {
             Button {
                 renameDraft = e.title
                 showRename = true
@@ -111,19 +111,7 @@ struct GameDetailHero: View {
                 vm.selectedID = e.id
                 vm.showRemoveConfirm = true
             } label: { Label("Remove from Library…", systemImage: "trash") }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(DMColor.ink)
-                .frame(width: 38, height: 38)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(LinearGradient(colors: [DMColor.specularTop, DMColor.specularBottom],
-                                                              startPoint: .top, endPoint: .bottom), lineWidth: 1))
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More actions")
     }
 
     private func commitRename() {

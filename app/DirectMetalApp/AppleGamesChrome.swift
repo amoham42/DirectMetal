@@ -22,7 +22,7 @@ struct AppleGamesTopChrome: View {
                 glassCircleButton(systemImage: "chevron.left", help: "Back (Esc / ⌘[)") {
                     onBack()
                 }
-                .padding(.leading, 76)
+                .padding(.leading, 84)
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.85).combined(with: .opacity))
             }
 
@@ -44,7 +44,7 @@ struct AppleGamesTopChrome: View {
             storesPillButton
             toolsGlassMenu
         }
-        .padding(.horizontal, 18)
+        .padding(.trailing, DMSpacing.gutter)
         .frame(height: DMLayout.topChromeHeight)
         .frame(maxWidth: .infinity)
         .animation(reduceMotion ? nil : DMMotion.snappy, value: isShowingGameDetail)
@@ -63,18 +63,19 @@ struct AppleGamesTopChrome: View {
             HStack(spacing: 6) {
                 TrazoStickerView(sticker: .gameRewardChest, size: 16)
                 Text("Stores")
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(DMColor.ink)
                 if connected {
                     DMStatusDot(tone: .success, size: 6, pulsing: vm.activeStorefrontTask != nil)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 13)
             .frame(height: 34)
             .background(.ultraThinMaterial, in: Capsule(style: .continuous))
             .background(DMColor.surface.opacity(0.65), in: Capsule(style: .continuous))
             .overlay(DMSpecularCapsuleRim())
             .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+            .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .help("Connect Steam, Epic Games, GOG and more (⌘3)")
@@ -94,7 +95,7 @@ struct AppleGamesTopChrome: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(searchExpanded ? DMColor.accent : DMColor.ink)
-                    .frame(width: 26, height: 26)
+                    .frame(width: searchExpanded ? 24 : 34, height: 34)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -103,7 +104,7 @@ struct AppleGamesTopChrome: View {
             if searchExpanded {
                 TextField("Search…", text: $vm.searchText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13, design: .rounded))
+                    .font(.system(size: 13))
                     .foregroundStyle(DMColor.ink)
                     .focused($searchFocused)
                     .frame(width: 150)
@@ -127,8 +128,8 @@ struct AppleGamesTopChrome: View {
                 }
             }
         }
-        .padding(.horizontal, searchExpanded ? 10 : 4)
-        .frame(height: 34)
+        .padding(.horizontal, searchExpanded ? 10 : 0)
+        .frame(minWidth: 34, minHeight: 34, maxHeight: 34)
         .background(.ultraThinMaterial, in: Capsule(style: .continuous))
         .background(DMColor.surface.opacity(0.65), in: Capsule(style: .continuous))
         .overlay(DMSpecularCapsuleRim(emphasized: searchFocused))
@@ -137,7 +138,7 @@ struct AppleGamesTopChrome: View {
 
     private var toolsGlassMenu: some View {
         let hasUpdate = vm.dualStatus?.anyUpdateAvailable == true
-        return Menu {
+        return DMGlassCircleMenu(systemImage: "ellipsis", size: 34, badge: hasUpdate, helpText: "Tools & Settings") {
             Button { vm.openCommandPalette() } label: { Label("Quick Launch… (⌘K)", systemImage: "command") }
             Button { vm.scanLibrary() } label: { Label("Sync Libraries (⌘R)", systemImage: "arrow.clockwise") }
             Divider()
@@ -152,26 +153,7 @@ struct AppleGamesTopChrome: View {
             }
             Divider()
             Button { vm.openAddPanel() } label: { Label("Add Local Game…", systemImage: "plus") }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(DMColor.ink)
-                    .frame(width: 34, height: 34)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .background(DMColor.surface.opacity(0.65), in: Circle())
-                    .overlay(Circle().strokeBorder(LinearGradient(colors: [DMColor.specularTop, DMColor.specularBottom],
-                                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-                if hasUpdate {
-                    Circle().fill(DMPastel.blush.ink).frame(width: 8, height: 8).offset(x: -4, y: 4)
-                }
-            }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Tools & Settings")
     }
 
     private func glassCircleButton(systemImage: String, help: String, action: @escaping () -> Void) -> some View {

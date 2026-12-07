@@ -23,7 +23,7 @@ struct DirectMetalContentView: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             DMPastelCanvasBackdrop()
 
             Group {
@@ -36,15 +36,16 @@ struct DirectMetalContentView: View {
             .id(activeScreenKey)
             .transition(DMMotion.screenTransition(reduceMotion: reduceMotion))
             .animation(reduceMotion ? nil : DMMotion.smooth, value: activeScreenKey)
-        }
-        .overlay(alignment: .top) {
+
             AppleGamesTopChrome(
                 vm: vm,
                 isShowingGameDetail: isShowingGameDetail,
                 onBack: popBackToLibrary,
                 onOpenStores: { vm.showStorefrontsView = true }
             )
+            .zIndex(10)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .overlay(alignment: .bottom) {
             AppleGamesBottomHUD(vm: vm, peripherals: peripherals)
         }

@@ -109,7 +109,7 @@ struct GamePosterGridView: View {
                 }
             }
             .padding(.horizontal, DMSpacing.gutter)
-            .padding(.top, DMLayout.topChromeHeight + 14)
+            .padding(.top, DMLayout.topChromeHeight + 20)
             .padding(.bottom, 56)
         }
         .ignoresSafeArea(.container, edges: .top)
@@ -179,11 +179,11 @@ struct GamePosterGridView: View {
             HStack(spacing: 5) {
                 if let sticker { TrazoStickerView(sticker: sticker, size: 14) }
                 Text(title)
-                    .font(.system(size: 12.5, weight: active ? .bold : .medium, design: .rounded))
+                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
                     .foregroundStyle(active ? pastel.ink : DMColor.ink)
             }
             .padding(.horizontal, 12)
-            .frame(height: 29)
+            .frame(height: 30)
             .background(active ? pastel.fill : DMColor.surface, in: Capsule(style: .continuous))
             .overlay(Capsule(style: .continuous).strokeBorder(active ? pastel.border : DMColor.hairline, lineWidth: 1))
         }
@@ -195,28 +195,14 @@ struct GamePosterGridView: View {
     }
 
     private var sortMenu: some View {
-        Menu {
+        DMGlassPillMenu(title: Self.sortLabel(vm.librarySort), systemImage: "arrow.up.arrow.down", height: 32, helpText: "Sort games") {
             Picker("Sort By", selection: $vm.librarySort) {
                 ForEach(LibrarySort.allCases) { sort in
                     Label(Self.sortLabel(sort), systemImage: sort.systemImage).tag(sort)
                 }
             }
             .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 10.5, weight: .semibold))
-                Text(Self.sortLabel(vm.librarySort))
-            }
-            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-            .foregroundStyle(DMColor.inkMuted)
-            .padding(.horizontal, 12)
-            .frame(height: 29)
-            .background(DMColor.surface, in: Capsule(style: .continuous))
-            .overlay(DMSpecularCapsuleRim())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
     }
 
     private var filteredEmptyState: some View {
@@ -224,7 +210,7 @@ struct GamePosterGridView: View {
             VStack(spacing: DMSpacing.md) {
                 TrazoStickerView(sticker: .littleGreenAlien, size: 46)
                 Text(vm.filteredEmptyMessage)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(DMColor.ink)
                 Button("Show All") { vm.clearFilters() }
                     .buttonStyle(DMSecondaryButtonStyle())

@@ -54,7 +54,7 @@ struct GameDetailView: View {
                 .padding(.horizontal, DMSpacing.gutter)
                 .padding(.top, 10)
                 .padding(.bottom, 64)
-                .frame(maxWidth: 920, alignment: .leading)
+                .frame(maxWidth: DMLayout.detailContentMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
             }
         }
@@ -83,7 +83,7 @@ struct GameDetailView: View {
                     HStack(spacing: DMSpacing.md) {
                         TrazoStickerBadge(sticker: .headphones, pastel: .lavender, size: 32)
                         Text("Advanced")
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(DMColor.ink)
                         Spacer(minLength: DMSpacing.sm)
                         Image(systemName: "chevron.right")
